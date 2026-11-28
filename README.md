@@ -5,6 +5,13 @@ und Kassenbuch. Version 0.2.0 – Stand 19.11.2026.
 
 Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: `crypto`.
 
+
+## 0.9.1 (29.11.2026): Umzug übersteht kurze Verbindungsabbrüche
+
+- `OrdnerUmzug.ausfuehren()` versucht eine Datei, die nicht kopiert werden konnte, nach 3, 10 und 30 Sekunden erneut (`wartezeiten`, im Konstruktor einstellbar) – z. B. beim WLAN-Wechsel oder mit dem WebDAV-Laufwerk der SVGCloud. Liegengebliebene Hilfsdateien (`.tmp-umzug-…`) werden dabei entfernt.
+- Fehlt die Quelldatei, wird nicht gewartet.
+- `UmzugErgebnis.hinweis`: fertiger Satz für die Meldung, wenn trotzdem Dateien fehlen („noch einmal Ordner auswählen – Fehlendes wird nachgeholt“).
+- Abwärtskompatibel.
 ## Was es kann
 
 | Baustein | Aufgabe |

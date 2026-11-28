@@ -69,6 +69,13 @@ class UmzugErgebnis {
   final List<String> fehler = [];
 
   bool get fehlerfrei => fehler.isEmpty;
+
+  /// Satz für die Meldung, wenn Dateien fehlen (sonst leer).
+  String get hinweis => fehler.isEmpty
+      ? ''
+      : '${fehler.length} Dateien konnten nicht kopiert werden – meist war die '
+          'Verbindung kurz unterbrochen. Einfach noch einmal „Ordner auswählen“ '
+          'mit demselben Ordner: Fehlendes wird nachgeholt, Vorhandenes bleibt unverändert.';
 }
 
 /// Nimmt beim Wechsel des Datenordners den Inhalt des bisherigen Ordners mit
@@ -80,7 +87,16 @@ class UmzugErgebnis {
 /// - Sperrdateien, Papierkorb und Hilfsdateien werden ausgelassen.
 /// - Der bisherige Ordner bleibt unverändert als Sicherung liegen.
 class OrdnerUmzug {
-  OrdnerUmzug(this.quelle, this.ziel);
+  OrdnerUmzug(
+    this.quelle,
+    this.ziel, {
+    this.wartezeiten = const [Duration(seconds: 3), Duration(seconds: 10), Duration(seconds: 30)],
+  });
+
+  /// Pausen vor einem erneuten Versuch, wenn eine Datei nicht kopiert
+  /// werden konnte (z. B. kurz unterbrochene Netzverbindung, WLAN-Wechsel,
+  /// WebDAV-Laufwerk). Leer = kein erneuter Versuch.
+  final List<Duration> wartezeiten;
 
   final Datenordner quelle;
   final Datenordner ziel;
@@ -211,40 +227,68 @@ class OrdnerUmzug {
     var erledigt = 0;
     for (final rel in dateien) {
       final zielDatei = _inZiel(rel);
-      try {
-        if (await zielDatei.exists()) {
-          ergebnis.uebersprungen.add(rel);
-        } else {
-          await zielDatei.parent.create(recursive: true);
-          final quellDatei = _inQuelle(rel);
-          // Erst unter Hilfsnamen kopieren, dann umbenennen: Bricht der
-          // Umzug ab, liegt im Ziel nie eine halbe Datei unter echtem Namen.
-          final hilf = File('${zielDatei.path}.tmp-umzug-$pid');
-          await quellDatei.copy(hilf.path);
-          try {
-            await hilf.rename(zielDatei.path);
-          } on FileSystemException {
-            await quellDatei.copy(zielDatei.path);
-            try {
-              await hilf.delete();
-            } on FileSystemException {
-              // bleibt liegen, schadet nicht
+      for (var versuch = 0;; versuch++) {
+        try {
+          if (await zielDatei.exists()) {
+            if (versuch == 0) {
+              ergebnis.uebersprungen.add(rel);
+            } else {
+              ergebnis.kopiert.add(rel); // beim abgebrochenen Versuch doch angekommen
             }
+          } else {
+            await _kopieren(rel, zielDatei);
+            ergebnis.kopiert.add(rel);
           }
-          try {
-            await zielDatei.setLastModified(await quellDatei.lastModified());
-          } on FileSystemException {
-            // manche Netzlaufwerke erlauben das nicht – egal
+          break;
+        } on FileSystemException catch (f) {
+          await _hilfsdateiEntfernen(zielDatei);
+          final quelleDa = await _inQuelle(rel).exists();
+          if (!quelleDa || versuch >= wartezeiten.length) {
+            ergebnis.fehler.add('$rel: ${f.message}');
+            break;
           }
-          ergebnis.kopiert.add(rel);
+          await Future<void>.delayed(wartezeiten[versuch]);
         }
-      } on FileSystemException catch (f) {
-        ergebnis.fehler.add('$rel: ${f.message}');
       }
       erledigt++;
       fortschritt?.call(erledigt, dateien.length);
     }
     await ziel.grundordnerAnlegen();
     return ergebnis;
+  }
+
+  File _hilfsdatei(File zielDatei) => File('${zielDatei.path}.tmp-umzug-$pid');
+
+  Future<void> _hilfsdateiEntfernen(File zielDatei) async {
+    try {
+      final hilf = _hilfsdatei(zielDatei);
+      if (await hilf.exists()) await hilf.delete();
+    } on FileSystemException {
+      // Laufwerk gerade weg – bleibt liegen, schadet nicht
+    }
+  }
+
+  Future<void> _kopieren(String rel, File zielDatei) async {
+    await zielDatei.parent.create(recursive: true);
+    final quellDatei = _inQuelle(rel);
+    // Erst unter Hilfsnamen kopieren, dann umbenennen: Bricht der
+    // Umzug ab, liegt im Ziel nie eine halbe Datei unter echtem Namen.
+    final hilf = _hilfsdatei(zielDatei);
+    await quellDatei.copy(hilf.path);
+    try {
+      await hilf.rename(zielDatei.path);
+    } on FileSystemException {
+      await quellDatei.copy(zielDatei.path);
+      try {
+        await hilf.delete();
+      } on FileSystemException {
+        // bleibt liegen, schadet nicht
+      }
+    }
+    try {
+      await zielDatei.setLastModified(await quellDatei.lastModified());
+    } on FileSystemException {
+      // manche Netzlaufwerke erlauben das nicht – egal
+    }
   }
 }
