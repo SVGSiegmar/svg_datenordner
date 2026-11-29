@@ -87,6 +87,10 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
 
   SvgWebDavZugang? _zugang;
 
+  /// Ordner, von denen in dieser Sitzung bekannt ist, dass es sie gibt
+  /// (spart beim Speichern die Nachfrage beim Server).
+  final Set<String> _bekannteOrdner = {};
+
   Future<SvgWebDavZugang?> zugang() async =>
       _zugang ??= SvgWebDavZugang.ausJson(await zugangSpeicher.lesen());
 
@@ -137,31 +141,43 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
     await zugangSpeicher.speichern(jsonEncode(z.toJson()));
   }
 
+  /// Wie viele Ordner [dateiliste] gleichzeitig abfragt.
+  static const gleichzeitig = 6;
+
   @override
   Future<List<CloudDatei>> dateiliste() async {
     final z = await _brauche();
     final basis = _basis(z);
     final ergebnis = <CloudDatei>[];
-    final offen = <Uri>[basis];
-    while (offen.isNotEmpty) {
-      final u = offen.removeLast();
-      List<_Eintrag> eintraege;
-      try {
-        eintraege = await _propfind(z, u, 1);
-      } on _NichtGefunden {
-        continue;
-      }
-      for (final e in eintraege) {
-        final rel = e.rel(basis);
-        if (rel.isEmpty || rel == _Eintrag.relVon(u, basis)) continue;
-        final name = rel.split('/').last;
-        if (name.startsWith('._') || name == '.DS_Store' || name.contains('.tmp-')) continue;
-        if (e.ordner) {
-          if (!ausgelasseneOrdner.contains(name)) offen.add(e.uri);
-        } else {
-          ergebnis.add(e.alsDatei(rel));
+    var ebene = <Uri>[basis];
+    while (ebene.isNotEmpty) {
+      final naechste = <Uri>[];
+      for (var i = 0; i < ebene.length; i += gleichzeitig) {
+        final stapel = ebene.sublist(i, i + gleichzeitig > ebene.length ? ebene.length : i + gleichzeitig);
+        final antworten = await Future.wait(stapel.map((u) async {
+          try {
+            return MapEntry(u, await _propfind(z, u, 1));
+          } on _NichtGefunden {
+            return MapEntry(u, <_Eintrag>[]);
+          }
+        }));
+        for (final a in antworten) {
+          final selbst = _Eintrag.relVon(a.key, basis);
+          for (final e in a.value) {
+            final rel = e.rel(basis);
+            if (rel.isEmpty || rel == selbst) continue;
+            if (e.ordner) _bekannteOrdner.add(e.uri.toString());
+            final name = rel.split('/').last;
+            if (name.startsWith('._') || name == '.DS_Store' || name.contains('.tmp-')) continue;
+            if (e.ordner) {
+              if (!ausgelasseneOrdner.contains(name)) naechste.add(e.uri);
+            } else {
+              ergebnis.add(e.alsDatei(rel));
+            }
+          }
         }
       }
+      ebene = naechste;
     }
     ergebnis.sort((a, b) => a.pfad.compareTo(b.pfad));
     return ergebnis;
@@ -254,7 +270,9 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
     var u = basis;
     for (final t in teile.where((t) => t.isNotEmpty)) {
       u = _unter(u, t, ordner: true);
+      if (_bekannteOrdner.contains(u.toString())) continue;
       final a = await _anfrage(z, 'MKCOL', u);
+      if (a.status == 201 || a.status == 405 || a.status == 301) _bekannteOrdner.add(u.toString());
       // 201 angelegt, 405 gibt es schon; 301 manche Server bei vorhandenem Ordner
       if (a.status == 201 || a.status == 405 || a.status == 301) continue;
       if (a.status == 403) throw SvgCloudKeinSchreibrecht(_norm(teile.join('/')), a.serverText);
@@ -277,7 +295,7 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
           'Angaben des Gerätezugangs prüfen (svgcloud.de › Cloud-Zugänge).', status: 401);
     }
     _pruefe(a, u.path);
-    return _Eintrag.lesen(utf8.decode(a.bytes, allowMalformed: true), u);
+    return _Eintrag.umsetzen(_Eintrag.lesen(utf8.decode(a.bytes, allowMalformed: true), u), u);
   }
 
   void _pruefe(_Antwort a, String was) {
@@ -400,6 +418,37 @@ class _Eintrag {
     final m = RegExp('<(?:[A-Za-z0-9_-]+:)?$name(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9_-]+:)?$name>', dotAll: true)
         .firstMatch(xml);
     return m == null ? null : _ent(m.group(1)!);
+  }
+
+  /// Manche Server (hinter einem Weiterleitungs-Server) melden die Pfade
+  /// ohne den Vorsatz der Adresse, z. B. `/club-38/…` statt
+  /// `/webdav/club-38/…`. Dann werden alle Einträge auf die Adresse der
+  /// Anfrage umgerechnet, damit sie weiter erreichbar sind.
+  static List<_Eintrag> umsetzen(List<_Eintrag> eintraege, Uri anfrage) {
+    if (eintraege.isEmpty) return eintraege;
+    final a = _dekodiert(anfrage.path);
+    // Eintrag der Anfrage selbst suchen: gleicher Pfad oder Pfad als Ende der Anfrage
+    _Eintrag? selbst;
+    for (final e in eintraege) {
+      final p = _dekodiert(e.uri.path);
+      if (p == a) return eintraege; // Server meldet dieselben Pfade – nichts zu tun
+      if (selbst == null && p.isNotEmpty && a.endsWith('/$p')) selbst = e;
+    }
+    if (selbst == null) return eintraege;
+    final serverSelbst = _dekodiert(selbst.uri.path);
+    return [
+      for (final e in eintraege)
+        () {
+          final p = _dekodiert(e.uri.path);
+          if (p == serverSelbst) {
+            return _Eintrag(anfrage, e.ordner, e.etag, e.groesse, e.geaendert);
+          }
+          if (!p.startsWith('$serverSelbst/')) return e;
+          final rest = p.substring(serverSelbst.length + 1);
+          return _Eintrag(SvgWebDavVerbindung._unter(anfrage, rest, ordner: e.ordner), e.ordner, e.etag,
+              e.groesse, e.geaendert);
+        }()
+    ];
   }
 
   static List<_Eintrag> lesen(String xml, Uri anfrage) {

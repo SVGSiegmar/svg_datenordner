@@ -6,6 +6,12 @@ und Kassenbuch. Version 0.2.0 – Stand 19.11.2026.
 Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: `crypto`.
 
 
+## 0.10.1 (29.11.2026): WebDAV-Feinschliff nach dem Gerätetest
+
+- svgcloud.de meldet Pfade ohne `/webdav`-Vorsatz; die Einträge werden jetzt auf die Verbindungsadresse umgerechnet (Ordnerliste zeigte „club-38/…“, Dateiliste fand Unterordner nicht).
+- Schneller: bekannte Ordner werden beim Speichern nicht erneut angelegt; die Dateiliste fragt bis zu 6 Ordner gleichzeitig ab.
+- Gemessen (Gerätetest 29.11., Hausanschluss): Anmelden 0,2 s, Lesen 0,2–0,3 s, Hochladen 0,6–0,7 s.
+
 ## 0.10.0 (29.11.2026): SVGCloud über das WebDAV-Laufwerk
 
 Die SVGCloud stellt jedem Verein ein WebDAV-Laufwerk bereit (`https://svgcloud.de/webdav/club-<Nr>/`) mit **Gerätezugängen** (Benutzername + Passwort, svgcloud.de › Cloud-Zugänge). Mac und Windows können es im System verbinden und als normalen Ordner wählen. Für iPad, iPhone und Android spricht die App jetzt selbst mit dem Laufwerk – dieselben Daten, derselbe Ordner.

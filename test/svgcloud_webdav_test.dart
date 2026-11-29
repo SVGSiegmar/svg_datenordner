@@ -10,6 +10,7 @@ class ErsatzWebDav {
   final dateien = <String, Map<String, Object>>{}; // rel. Pfad -> {bytes, etag}
   final ordner = <String>{''};
   var zaehler = 0;
+  bool hrefOhneVorsatz = false;
   static const vorsatz = '/webdav/club-38';
 
   Uri get adresse => Uri.parse('http://${server.address.host}:${server.port}$vorsatz/');
@@ -27,10 +28,11 @@ class ErsatzWebDav {
     return r.split('/').where((s) => s.isNotEmpty).join('/');
   }
 
-  static String _href(String rel, bool istOrdner) {
+  String _href(String rel, bool istOrdner) {
     final teile = rel.isEmpty ? <String>[] : rel.split('/');
     final enc = teile.map(Uri.encodeComponent).join('/');
-    return '$vorsatz/$enc${istOrdner && rel.isNotEmpty ? '/' : ''}';
+    final v = hrefOhneVorsatz ? '/club-38' : vorsatz;
+    return '$v/$enc${istOrdner && rel.isNotEmpty ? '/' : ''}';
   }
 
   String _eintrag(String rel) {
@@ -210,5 +212,18 @@ void main() {
     final nach = await c.nachholen();
     expect(nach!.daten['buchungen'], [1, 2]);
     expect(await c.hatAusstehendes(), isFalse);
+  });
+
+  test('Server meldet Pfade ohne /webdav-Vorsatz (wie svgcloud.de)', () async {
+    s.hrefOhneVorsatz = true;
+    final v = await angemeldet();
+    await v.ordnerAnlegen('Musteranlage');
+    await v.ordnerAnlegen('Testanbindung SVG-Apps');
+    expect((await v.ordnerListe()).map((o) => o.name), ['Musteranlage', 'Testanbindung SVG-Apps']);
+    await v.ordnerWaehlen('Musteranlage');
+    await v.speichern('daten/verein.json', utf8.encode('{}'), erwarteteFassung: '');
+    await cloudDokumentAblegen(v, 'dokumente/Begehung/Parzelle 7/Protokoll.pdf', [1]);
+    expect((await v.dateiliste()).map((d) => d.pfad),
+        ['daten/verein.json', 'dokumente/Begehung/Parzelle 7/Protokoll.pdf']);
   });
 }
