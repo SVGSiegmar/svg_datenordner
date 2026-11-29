@@ -392,7 +392,11 @@ void main() {
       expect(b.name, 'KGV Sonnenschein e. V.');
       expect((await VereinsPruefung.pruefen(o, eigenerVereinsname: 'egal', eigeneKennung: a.kennung)).status,
           VereinsStatus.gleicherVerein);
-      expect((await VereinsPruefung.pruefen(o, eigenerVereinsname: 'KGV Sonnenschein e. V.', eigeneKennung: '0011223344556677')).status,
+      // Ab 0.10.2: gleicher Name, andere Kennung = neu angelegter Ordner → Rückfrage
+      final neu = await VereinsPruefung.pruefen(o, eigenerVereinsname: 'KGV Sonnenschein e. V.', eigeneKennung: '0011223344556677');
+      expect(neu.status, VereinsStatus.unklar);
+      expect(neu.grund, 'kennungNeu');
+      expect((await VereinsPruefung.pruefen(o, eigenerVereinsname: 'KGV Regenbogen e. V.', eigeneKennung: '0011223344556677')).status,
           VereinsStatus.andererVerein);
     });
 
