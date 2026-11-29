@@ -77,7 +77,13 @@ enum VereinsStatus {
 }
 
 class VereinsErgebnis {
-  VereinsErgebnis(this.status, {this.imOrdner, this.nameImOrdner = ''});
+  VereinsErgebnis(this.status, {this.imOrdner, this.nameImOrdner = '', this.grund = ''});
+
+  /// Warum nachgefragt wird (nur bei [VereinsStatus.unklar]): `kennungNeu`
+  /// = gleicher Name, aber neu angelegter Datenbestand; `nameAehnlich` =
+  /// Name nur ähnlich (z. B. „KGV Sonnenhang“ / „Kleingartenverein
+  /// Sonnenhang e. V.“); leer = kein Name erkennbar.
+  final String grund;
 
   final VereinsStatus status;
 
@@ -103,6 +109,15 @@ class VereinsErgebnis {
             'Es wurde nichts geladen und nichts geschrieben. '
             'Bitte den Ordner des eigenen Vereins wählen.';
       case VereinsStatus.unklar:
+        if (grund == 'kennungNeu') {
+          return 'Der Ordner gehört zu „$nameImOrdner“, wurde aber neu angelegt '
+              '(andere Vereinskennung als bisher auf diesem Gerät). '
+              'Ist das der Ordner des eigenen Vereins? Nur dann bestätigen.';
+        }
+        if (grund == 'nameAehnlich') {
+          return 'Im Ordner steht „$nameImOrdner“ – ähnlich, aber nicht gleich '
+              'geschrieben wie hier. Ist das derselbe Verein? Nur dann bestätigen.';
+        }
         return 'Im Ordner liegen bereits Daten, ein Vereinsname ist aber nicht '
             'erkennbar. Bitte prüfen, ob es der Ordner des eigenen Vereins ist.';
     }
@@ -160,14 +175,25 @@ class VereinsPruefung {
   }) async {
     final kennung = await lesen(ordner);
     if (kennung != null) {
-      final gleich = eigeneKennung.trim().isNotEmpty
-          ? eigeneKennung.trim() == kennung.kennung
-          : gleicherName(eigenerVereinsname, kennung.name);
-      return VereinsErgebnis(
-        gleich ? VereinsStatus.gleicherVerein : VereinsStatus.andererVerein,
-        imOrdner: kennung,
-        nameImOrdner: kennung.name,
-      );
+      final eigene = eigeneKennung.trim();
+      if (eigene.isNotEmpty && eigene == kennung.kennung) {
+        return VereinsErgebnis(VereinsStatus.gleicherVerein,
+            imOrdner: kennung, nameImOrdner: kennung.name);
+      }
+      if (eigene.isNotEmpty) {
+        // Andere Kennung: neu angelegter Ordner desselben Vereins oder
+        // wirklich ein anderer Verein? Bei gleichem Namen fragen.
+        return VereinsErgebnis(
+          gleicherName(eigenerVereinsname, kennung.name) ||
+                  aehnlicherName(eigenerVereinsname, kennung.name)
+              ? VereinsStatus.unklar
+              : VereinsStatus.andererVerein,
+          imOrdner: kennung,
+          nameImOrdner: kennung.name,
+          grund: 'kennungNeu',
+        );
+      }
+      return _nachName(eigenerVereinsname, kennung.name, imOrdner: kennung);
     }
     if (!await _hatDaten(ordner)) {
       return VereinsErgebnis(VereinsStatus.ordnerLeer);
@@ -176,12 +202,18 @@ class VereinsPruefung {
     if (name.isEmpty || eigenerVereinsname.trim().isEmpty) {
       return VereinsErgebnis(VereinsStatus.unklar, nameImOrdner: name);
     }
-    return VereinsErgebnis(
-      gleicherName(eigenerVereinsname, name)
-          ? VereinsStatus.gleicherVerein
-          : VereinsStatus.andererVerein,
-      nameImOrdner: name,
-    );
+    return _nachName(eigenerVereinsname, name);
+  }
+
+  static VereinsErgebnis _nachName(String eigener, String imOrdnerName, {Vereinskennung? imOrdner}) {
+    if (gleicherName(eigener, imOrdnerName)) {
+      return VereinsErgebnis(VereinsStatus.gleicherVerein, imOrdner: imOrdner, nameImOrdner: imOrdnerName);
+    }
+    if (aehnlicherName(eigener, imOrdnerName)) {
+      return VereinsErgebnis(VereinsStatus.unklar,
+          imOrdner: imOrdner, nameImOrdner: imOrdnerName, grund: 'nameAehnlich');
+    }
+    return VereinsErgebnis(VereinsStatus.andererVerein, imOrdner: imOrdner, nameImOrdner: imOrdnerName);
   }
 
   /// Vergleicht zwei Vereinsnamen ohne Groß-/Kleinschreibung, Satzzeichen,
@@ -191,10 +223,51 @@ class VereinsPruefung {
     return x.isNotEmpty && x == y;
   }
 
-  static String namensSchluessel(String name) {
-    var s = name.toLowerCase().replaceAll('ß', 'ss');
-    s = s.replaceAll(RegExp(r'\be\.?\s*v\.?\s*$'), '');
-    return s.replaceAll(RegExp(r'[^a-z0-9äöü]'), '');
+  /// Alle Leerzeichen-Arten (auch geschützte und schmale) als normales
+  /// Leerzeichen, zerlegte Umlaute (a + ¨) als ä/ö/ü.
+  static String _vereinheitlicht(String name) {
+    var s = name
+        .replaceAll(RegExp('[  -​  　﻿\t\r\n]'), ' ')
+        .replaceAll('ä', 'ä')
+        .replaceAll('ö', 'ö')
+        .replaceAll('ü', 'ü')
+        .replaceAll('Ä', 'Ä')
+        .replaceAll('Ö', 'Ö')
+        .replaceAll('Ü', 'Ü')
+        .toLowerCase()
+        .replaceAll('ß', 'ss');
+    // „e. V.“, „e.V.“, „eV“, „e V“ – auch mitten im Namen, mit jeder Leerzeichenart
+    s = s.replaceAll(RegExp(r'(^|[^a-zäöü0-9])e\s*\.?\s*v(\s*\.)?(?=$|[^a-zäöü0-9])'), ' ');
+    s = s.replaceAll('eingetragener verein', ' ');
+    return s;
+  }
+
+  static String namensSchluessel(String name) =>
+      _vereinheitlicht(name).replaceAll(RegExp(r'[^a-z0-9äöü]'), '');
+
+  static const _vorsaetze = [
+    'kleingartenanlage', 'kleingartenverein', 'kleingärtnerverein', 'gartenverein',
+    'gartenfreunde', 'gartensparte', 'sparte', 'verein', 'kgav', 'kga', 'kgv', 'gv',
+    'der', 'die', 'das',
+  ];
+
+  /// Name ohne übliche Vorsätze („Kleingartenverein“, „KGV“, „Gartensparte“ …).
+  static String kernSchluessel(String name) {
+    final woerter = _vereinheitlicht(name)
+        .split(RegExp(r'[^a-z0-9äöü]+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    while (woerter.length > 1 && _vorsaetze.contains(woerter.first)) {
+      woerter.removeAt(0);
+    }
+    return woerter.join();
+  }
+
+  /// Ähnlich: gleich ohne übliche Vorsätze. Wird nie automatisch als
+  /// gleicher Verein gewertet, sondern führt zur Rückfrage.
+  static bool aehnlicherName(String a, String b) {
+    final x = kernSchluessel(a), y = kernSchluessel(b);
+    return x.length >= 3 && x == y;
   }
 
   static Future<bool> _hatDaten(Datenordner ordner) async {

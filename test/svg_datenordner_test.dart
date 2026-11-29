@@ -453,4 +453,48 @@ void main() {
       expect(() => SvgSicherung.verschluesseln([1], 'kurz'), throwsArgumentError);
     });
   });
+
+  group('Vereinsname vergleichen (0.10.2)', () {
+    test('e. V. in allen Schreibweisen, auch mit geschütztem Leerzeichen', () {
+      const a = 'Kleingartenverein Musteranlage e. V.';
+      for (final b in [
+        'Kleingartenverein Musteranlage e.V.',
+        'Kleingartenverein Musteranlage eV',
+        'Kleingartenverein Musteranlage',
+        'Kleingartenverein Musteranlage e. V.',
+        'Kleingartenverein Musteranlage e. V.',
+        'KLEINGARTENVEREIN MUSTERANLAGE E. V. ',
+        'Kleingartenverein Musteranlage e. V. ',
+      ]) {
+        expect(VereinsPruefung.gleicherName(a, b), isTrue, reason: b);
+      }
+      expect(VereinsPruefung.gleicherName('Gartenfreunde Süd e. V.', 'Gartenfreunde Süd e.V.'), isTrue);
+      expect(VereinsPruefung.gleicherName(a, 'Kleingartenverein Sonnenhang e. V.'), isFalse);
+      expect(VereinsPruefung.gleicherName('KGV Eva', 'KGV Eva e.V.'), isTrue);
+    });
+
+    test('ähnlich (nur Vorsatz anders) führt zur Rückfrage, nicht zu „gleich“', () {
+      expect(VereinsPruefung.gleicherName('KGV Sonnenhang', 'Kleingartenverein Sonnenhang e. V.'), isFalse);
+      expect(VereinsPruefung.aehnlicherName('KGV Sonnenhang', 'Kleingartenverein Sonnenhang e. V.'), isTrue);
+      expect(VereinsPruefung.aehnlicherName('KGV Sonnenhang', 'KGV Musteranlage'), isFalse);
+    });
+
+    test('neu angelegter Ordner mit gleichem Namen: Rückfrage statt „anderer Verein“', () async {
+      final tmp = await Directory.systemTemp.createTemp('verein_neu');
+      final ordner = Datenordner(tmp.path);
+      final k = await VereinsPruefung.anlegen(ordner, vereinsname: 'Kleingartenverein Musteranlage e. V.');
+      final e = await VereinsPruefung.pruefen(ordner,
+          eigenerVereinsname: 'Kleingartenverein Musteranlage e.V.', eigeneKennung: 'alteKennung123');
+      expect(e.status, VereinsStatus.unklar);
+      expect(e.grund, 'kennungNeu');
+      expect(e.darfWeiter, isFalse);
+      final f = await VereinsPruefung.pruefen(ordner,
+          eigenerVereinsname: 'Kleingartenverein Sonnenhang e. V.', eigeneKennung: 'alteKennung123');
+      expect(f.status, VereinsStatus.andererVerein);
+      final g = await VereinsPruefung.pruefen(ordner,
+          eigenerVereinsname: 'egal', eigeneKennung: k.kennung);
+      expect(g.status, VereinsStatus.gleicherVerein);
+      await tmp.delete(recursive: true);
+    });
+  });
 }

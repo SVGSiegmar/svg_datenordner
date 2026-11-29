@@ -6,6 +6,13 @@ und Kassenbuch. Version 0.2.0 – Stand 19.11.2026.
 Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: `crypto`.
 
 
+## 0.10.2 (29.11.2026): Vereinsprüfung – Schreibweisen und neu angelegte Ordner
+
+- Vereinsnamen gelten als gleich auch bei „e. V.“ / „e.V.“ / „eV“ / ohne Zusatz, mit geschütztem oder schmalem Leerzeichen, Groß-/Kleinschreibung, zerlegten Umlauten.
+- `aehnlicherName` / `kernSchluessel`: gleich ohne übliche Vorsätze („KGV Sonnenhang“ / „Kleingartenverein Sonnenhang e. V.“) → **Rückfrage** (`unklar`, `grund: 'nameAehnlich'`), nie automatisch „gleich“.
+- **Neu angelegter Ordner desselben Vereins:** Kennung im Ordner ≠ gemerkte Kennung, Name aber gleich bzw. ähnlich → `unklar` mit `grund: 'kennungNeu'` und fertigem Satz (`text`) statt „anderer Verein“. Bestätigt der Benutzer, merkt sich die App `ergebnis.imOrdner!.kennung`.
+- Wirklich anderer Name → weiterhin `andererVerein`.
+
 ## 0.10.1 (29.11.2026): WebDAV-Feinschliff nach dem Gerätetest
 
 - svgcloud.de meldet Pfade ohne `/webdav`-Vorsatz; die Einträge werden jetzt auf die Verbindungsadresse umgerechnet (Ordnerliste zeigte „club-38/…“, Dateiliste fand Unterordner nicht).
