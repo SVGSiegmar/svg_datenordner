@@ -6,6 +6,18 @@ und Kassenbuch. Version 0.2.0 – Stand 19.11.2026.
 Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: `crypto`.
 
 
+## 0.10.0 (29.11.2026): SVGCloud über das WebDAV-Laufwerk
+
+Die SVGCloud stellt jedem Verein ein WebDAV-Laufwerk bereit (`https://svgcloud.de/webdav/club-<Nr>/`) mit **Gerätezugängen** (Benutzername + Passwort, svgcloud.de › Cloud-Zugänge). Mac und Windows können es im System verbinden und als normalen Ordner wählen. Für iPad, iPhone und Android spricht die App jetzt selbst mit dem Laufwerk – dieselben Daten, derselbe Ordner.
+
+- `SvgWebDavVerbindung(zugangSpeicher: …)`: `anmelden(SvgWebDavZugang(adresse, benutzer, passwort))` prüft den Zugang und speichert ihn (als JSON im `SvgCloudTokenSpeicher`, in der App also im Schlüsselbund); `ordnerListe()`, `ordnerAnlegen(name)`, `ordnerWaehlen(name)` für den Datenordner im Vereinslaufwerk; `abmelden()`.
+- Gemeinsame Schnittstelle `SvgCloudSpeicher` (`dateiliste`, `datei`, `herunterladen`, `speichern(pfad, bytes, erwarteteFassung:)`), umgesetzt von `SvgWebDavVerbindung` und `SvgCloudVerbindung`. `CloudGemeinsameDaten` und `cloudDokumentAblegen` nehmen beide.
+- Versionsprüfung über das **ETag**: `If-Match` beim Ändern, `If-None-Match: *` bei neuen Dateien; 412 → `SvgCloudVersionKonflikt` → in `CloudGemeinsameDaten` wie gewohnt `DatenWurdenGeaendert`. Ohne Netz: letzter Stand aus dem Zwischenspeicher, Änderung wird mit `nachholen()` gespeichert.
+- `CloudDatei.fassung` (ETag bzw. `v<Version>`) ist die Prüfsumme im `DatenStand`. Gemerkte Stände aus 0.7.0–0.9.x werden weiter gelesen.
+- Fehlende Unterordner legt `speichern` selbst an (MKCOL). Hilfsdateien (`._…`, `.DS_Store`, `.tmp-…`) und `locks/` übergeht die Dateiliste.
+- Gerätetest: `dart run tool/svgcloud_geraetetest.dart --webdav https://svgcloud.de/webdav/club-38/ --benutzer club38-… --ordner Musteranlage` (Passwort wird abgefragt, nicht gespeichert; mit Zeitmessung je Schritt).
+- Der Weg über den Verbindungsschlüssel (`SvgCloudVerbindung`, Datei-API) bleibt erhalten, wird aber derzeit vom Server nicht angeboten.
+
 ## 0.9.1 (29.11.2026): Umzug übersteht kurze Verbindungsabbrüche
 
 - `OrdnerUmzug.ausfuehren()` versucht eine Datei, die nicht kopiert werden konnte, nach 3, 10 und 30 Sekunden erneut (`wartezeiten`, im Konstruktor einstellbar) – z. B. beim WLAN-Wechsel oder mit dem WebDAV-Laufwerk der SVGCloud. Liegengebliebene Hilfsdateien (`.tmp-umzug-…`) werden dabei entfernt.

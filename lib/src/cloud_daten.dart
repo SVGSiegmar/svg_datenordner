@@ -25,7 +25,8 @@ class CloudGemeinsameDaten {
     required this.zwischenspeicher,
   });
 
-  final SvgCloudVerbindung verbindung;
+  /// Datei-API ([SvgCloudVerbindung]) oder WebDAV-Laufwerk ([SvgWebDavVerbindung]).
+  final SvgCloudSpeicher verbindung;
 
   /// Pfad im Vereinsbereich, z. B. `daten/app_daten.json`.
   final String pfad;
@@ -57,8 +58,8 @@ class CloudGemeinsameDaten {
       if (d == null) return null;
       final text = utf8.decode(await verbindung.herunterladen(d));
       final daten = _alsMap(text);
-      await _merken(d.version, text);
-      return DatenStand(daten, pruefsummeAusVersion(d.version));
+      await _merken(d.fassung, text);
+      return DatenStand(daten, d.fassung);
     } on SvgCloudOffline {
       final gemerkt = await _gemerkt();
       if (gemerkt == null) rethrow;
@@ -91,7 +92,7 @@ class CloudGemeinsameDaten {
       if (basis == null && !neuAnlegenErlaubt) rethrowOffline();
       final daten = basis?.daten ?? <String, dynamic>{};
       await aenderung(daten);
-      await _ausstehendMerken(versionAusPruefsumme(basis?.pruefsumme ?? ''), _encoder.convert(daten));
+      await _ausstehendMerken(basis?.pruefsumme ?? '', _encoder.convert(daten));
       throw SvgCloudOffline();
     }
     if (erwartetePruefsumme != null && (stand?.pruefsumme ?? '') != erwartetePruefsumme) {
@@ -102,7 +103,7 @@ class CloudGemeinsameDaten {
     }
     final daten = stand?.daten ?? <String, dynamic>{};
     await aenderung(daten);
-    return _hochladen(versionAusPruefsumme(stand?.pruefsumme ?? ''), _encoder.convert(daten));
+    return _hochladen(stand?.pruefsumme ?? '', _encoder.convert(daten));
   }
 
   /// Gibt es eine ohne Netz gespeicherte Änderung, die noch hochgeladen werden muss?
@@ -115,7 +116,7 @@ class CloudGemeinsameDaten {
   Future<DatenStand?> nachholen() async {
     if (!await _ausstehend.exists()) return null;
     final roh = jsonDecode(await _ausstehend.readAsString()) as Map<String, dynamic>;
-    final ergebnis = await _hochladen((roh['basisVersion'] as num?)?.toInt() ?? 0, roh['text'] as String);
+    final ergebnis = await _hochladen(_basisFassung(roh), roh['text'] as String);
     await _ausstehend.delete();
     return ergebnis;
   }
@@ -137,11 +138,16 @@ class CloudGemeinsameDaten {
 
   Never rethrowOffline() => throw SvgCloudOffline();
 
-  Future<DatenStand> _hochladen(int basisVersion, String text) async {
+  /// Basis einer ausstehenden Fassung; liest auch das Format vor 0.10.0.
+  static String _basisFassung(Map<String, dynamic> roh) =>
+      (roh['basisFassung'] as String?) ??
+      pruefsummeAusVersion((roh['basisVersion'] as num?)?.toInt() ?? 0);
+
+  Future<DatenStand> _hochladen(String basisFassung, String text) async {
     try {
-      final d = await verbindung.hochladen(_p, utf8.encode(text), erwarteteVersion: basisVersion);
-      await _merken(d.version, text);
-      return DatenStand(_alsMap(text), pruefsummeAusVersion(d.version));
+      final d = await verbindung.speichern(_p, utf8.encode(text), erwarteteFassung: basisFassung);
+      await _merken(d.fassung, text);
+      return DatenStand(_alsMap(text), d.fassung);
     } on SvgCloudVersionKonflikt {
       throw DatenWurdenGeaendert(_p);
     }
@@ -156,40 +162,41 @@ class CloudGemeinsameDaten {
     return Map<String, dynamic>.from(roh);
   }
 
-  Future<void> _merken(int version, String text) async {
+  Future<void> _merken(String fassung, String text) async {
     await zwischenspeicher.create(recursive: true);
-    await _schreiben(_stand, jsonEncode({'version': version, 'text': text}));
+    await _schreiben(_stand, jsonEncode({'fassung': fassung, 'text': text}));
   }
 
   Future<DatenStand?> _gemerkt() async {
     if (!await _stand.exists()) return null;
     try {
       final roh = jsonDecode(await _stand.readAsString()) as Map<String, dynamic>;
-      final v = (roh['version'] as num?)?.toInt() ?? 0;
-      return DatenStand(_alsMap(roh['text'] as String), pruefsummeAusVersion(v));
+      final f = (roh['fassung'] as String?) ??
+          pruefsummeAusVersion((roh['version'] as num?)?.toInt() ?? 0);
+      return DatenStand(_alsMap(roh['text'] as String), f);
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> _ausstehendMerken(int basisVersion, String text) async {
+  Future<void> _ausstehendMerken(String basisFassung, String text) async {
     await zwischenspeicher.create(recursive: true);
-    // Eine ältere ausstehende Fassung behält ihre Basisversion: Die neue
+    // Eine ältere ausstehende Fassung behält ihre Basis: Die neue
     // Fassung baut auf ihr auf.
-    var basis = basisVersion;
+    var basis = basisFassung;
     if (await _ausstehend.exists()) {
       try {
         final alt = jsonDecode(await _ausstehend.readAsString()) as Map<String, dynamic>;
-        basis = (alt['basisVersion'] as num?)?.toInt() ?? basis;
+        basis = _basisFassung(alt);
       } catch (_) {}
     }
     await _schreiben(_ausstehend, jsonEncode({
-      'basisVersion': basis,
+      'basisFassung': basis,
       'gespeichertAm': DateTime.now().toIso8601String(),
       'text': text,
     }));
     // Auch der lokale Stand zeigt ab jetzt die eigene Fassung.
-    await _schreiben(_stand, jsonEncode({'version': basis, 'text': text}));
+    await _schreiben(_stand, jsonEncode({'fassung': basis, 'text': text}));
   }
 
   static Future<void> _schreiben(File ziel, String text) async {
@@ -203,18 +210,26 @@ class CloudGemeinsameDaten {
 /// vorhandene Datei zu überschreiben: Gibt es den Namen schon, wird
 /// „(2)“, „(3)“ … angehängt. Liefert die abgelegte Datei.
 Future<CloudDatei> cloudDokumentAblegen(
-  SvgCloudVerbindung verbindung,
+  SvgCloudSpeicher verbindung,
   String pfad,
   List<int> inhalt,
 ) async {
   final p = SvgCloudVerbindung.pfadNormal(pfad);
-  final vorhanden = (await verbindung.dateiliste()).map((d) => d.pfad).toSet();
   final punkt = p.lastIndexOf('.');
   final stamm = punkt > p.lastIndexOf('/') ? p.substring(0, punkt) : p;
   final endung = punkt > p.lastIndexOf('/') ? p.substring(punkt) : '';
   var kandidat = p;
-  for (var n = 2; vorhanden.contains(kandidat); n++) {
+  for (var n = 2;; n++) {
+    // Nur diesen einen Namen prüfen (schnell auch beim WebDAV-Laufwerk);
+    // hat ihn inzwischen jemand belegt, lehnt der Server ab → nächster Name.
+    if (await verbindung.datei(kandidat) == null) {
+      try {
+        return await verbindung.speichern(kandidat, inhalt, erwarteteFassung: '');
+      } on SvgCloudVersionKonflikt {
+        // gerade eben belegt
+      }
+    }
     kandidat = '$stamm ($n)$endung';
+    if (n > 999) throw SvgCloudFehler('Kein freier Dateiname für „$p“.');
   }
-  return verbindung.hochladen(kandidat, inhalt, erwarteteVersion: 0);
 }

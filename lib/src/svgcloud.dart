@@ -102,7 +102,14 @@ class CloudDatei {
     required this.version,
     this.groesse = 0,
     this.geaendert,
-  });
+    String? fassung,
+  }) : _fassung = fassung;
+
+  final String? _fassung;
+
+  /// Kennung des Dateistands für die Versionsprüfung: bei der Datei-API
+  /// `v<version>`, beim WebDAV-Laufwerk das ETag des Servers. Leer = unbekannt.
+  String get fassung => _fassung ?? (version > 0 ? 'v$version' : '');
 
   final String id;
 
@@ -138,10 +145,32 @@ class CloudDatei {
   }
 }
 
+// --------------------------------------------------------------- Speicher
+
+/// Gemeinsame Schnittstelle der Cloud-Anbindungen (Datei-API und
+/// WebDAV-Laufwerk). [CloudGemeinsameDaten] und [cloudDokumentAblegen]
+/// arbeiten mit jeder davon.
+abstract class SvgCloudSpeicher {
+  /// Alle Dateien des Vereinsordners.
+  Future<List<CloudDatei>> dateiliste();
+
+  /// Eine Datei über ihren Pfad, null wenn es sie nicht gibt.
+  Future<CloudDatei?> datei(String pfad);
+
+  /// Inhalt einer Datei.
+  Future<List<int>> herunterladen(CloudDatei datei);
+
+  /// Speichert [inhalt] unter [pfad]. [erwarteteFassung] ist die
+  /// [CloudDatei.fassung] des zuletzt gelesenen Stands; leer heißt „neue
+  /// Datei, darf es noch nicht geben“. Passt der Stand auf dem Server nicht
+  /// mehr, wird [SvgCloudVersionKonflikt] geworfen und nichts geschrieben.
+  Future<CloudDatei> speichern(String pfad, List<int> inhalt, {required String erwarteteFassung});
+}
+
 // ------------------------------------------------------------- Verbindung
 
 /// Zugriff auf die Datei-API der SVGCloud.
-class SvgCloudVerbindung {
+class SvgCloudVerbindung implements SvgCloudSpeicher {
   SvgCloudVerbindung({
     required this.tokenSpeicher,
     Uri? server,
@@ -236,6 +265,7 @@ class SvgCloudVerbindung {
   }
 
   /// Alle Dateien des gemeinsamen Vereinsbereichs.
+  @override
   Future<List<CloudDatei>> dateiliste() async {
     final antwort = await _json('GET', apiDateiliste);
     final liste = antwort is List
@@ -245,7 +275,14 @@ class SvgCloudVerbindung {
     return liste.map(CloudDatei.ausJson).whereType<CloudDatei>().toList();
   }
 
+  @override
+  Future<CloudDatei> speichern(String pfad, List<int> inhalt, {required String erwarteteFassung}) {
+    final v = erwarteteFassung.startsWith('v') ? (int.tryParse(erwarteteFassung.substring(1)) ?? 0) : 0;
+    return hochladen(pfad, inhalt, erwarteteVersion: v);
+  }
+
   /// Sucht eine Datei über ihren Pfad. null, wenn es sie noch nicht gibt.
+  @override
   Future<CloudDatei?> datei(String pfad) async {
     final p = pfadNormal(pfad);
     for (final d in await dateiliste()) {
@@ -255,6 +292,7 @@ class SvgCloudVerbindung {
   }
 
   /// Lädt den Inhalt einer Datei (über ihren Pfad).
+  @override
   Future<List<int>> herunterladen(CloudDatei datei) => herunterladenPfad(datei.pfad);
 
   /// Lädt den Inhalt der Datei unter [pfad].
