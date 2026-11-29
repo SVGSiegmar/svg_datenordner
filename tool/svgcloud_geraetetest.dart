@@ -78,14 +78,14 @@ Future<void> main(List<String> args) async {
       print('');
     }
     final v = SvgWebDavVerbindung(zugangSpeicher: SvgCloudTokenImSpeicher());
-    final ok = await schritt('Anmelden am WebDAV-Laufwerk',
+    await schritt<void>('Anmelden am WebDAV-Laufwerk',
         () => v.anmelden(SvgWebDavZugang(adresse: Uri.parse(webdav), benutzer: benutzer, passwort: passwort)));
-    if (ok == null && fehler > 0) exit(2);
+    if (fehler > 0) exit(2);
     final liste = await schritt('Ordner im Vereinslaufwerk lesen', v.ordnerListe);
     if (liste != null) print('    ${liste.map((o) => o.name).join(', ')}');
     final ordner = wert(args, '--ordner') ?? '';
     if (ordner.isNotEmpty) {
-      await schritt('Ordner „$ordner“ wählen', () async {
+      await schritt<void>('Ordner „$ordner“ wählen', () async {
         await v.ordnerAnlegen(ordner);
         await v.ordnerWaehlen(ordner);
       });
