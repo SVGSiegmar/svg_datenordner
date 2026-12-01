@@ -181,4 +181,19 @@ void main() {
       expect(k.aktuelleVersion, 1);
     }
   });
+
+  group('0.10.3 Sicherungsendungen', () {
+    test('kgvbak und svgsicherung sind erlaubt', () {
+      expect(SvgCloudVerbindung.erlaubteEndungen, containsAll(['kgvbak', 'svgsicherung', 'zip']));
+    });
+    test('25 MB nur unter backups/', () {
+      const gross = 25 * 1024 * 1024;
+      const klein = 10 * 1024 * 1024;
+      expect(SvgCloudVerbindung.hoechstGroesseFuer('backups/gartenbegehung/x.svgsicherung'), gross);
+      expect(SvgCloudVerbindung.hoechstGroesseFuer('backups/kleingartenverwaltung/x.kgvbak'), gross);
+      expect(SvgCloudVerbindung.hoechstGroesseFuer('backups/kassenbuch/x.zip'), gross);
+      expect(SvgCloudVerbindung.hoechstGroesseFuer('daten/x.svgsicherung'), klein);
+      expect(SvgCloudVerbindung.hoechstGroesseFuer('backups/x.json'), klein);
+    });
+  });
 }

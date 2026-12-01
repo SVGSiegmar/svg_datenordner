@@ -198,18 +198,22 @@ class SvgCloudVerbindung implements SvgCloudSpeicher {
   /// Größte Datei, die der Server annimmt.
   static const int hoechstGroesse = 10 * 1024 * 1024;
 
-  /// ZIP-Sicherungen unter `backups/` dürfen bis 25 MB groß sein.
+  /// Sicherungen unter `backups/` (ZIP, `.kgvbak`, `.svgsicherung`) dürfen
+  /// bis 25 MB groß sein.
   static const int hoechstGroesseSicherung = 25 * 1024 * 1024;
 
   /// Erlaubte Größe für eine Datei an diesem Pfad.
   static int hoechstGroesseFuer(String pfad) {
     final p = pfadNormal(pfad).toLowerCase();
-    return p.startsWith('backups/') && p.endsWith('.zip') ? hoechstGroesseSicherung : hoechstGroesse;
+    final sicherung = p.endsWith('.zip') || p.endsWith('.kgvbak') || p.endsWith('.svgsicherung');
+    return p.startsWith('backups/') && sicherung ? hoechstGroesseSicherung : hoechstGroesse;
   }
 
   /// Dateitypen, die der Server annimmt (PNG, JPG/JPEG und MD seit 27.11.2026 freigegeben).
   static const Set<String> erlaubteEndungen = {
     'json', 'csv', 'txt', 'pdf', 'xls', 'xlsx', 'zip', 'png', 'jpg', 'jpeg', 'md',
+    // Sicherungen unter backups/ (seit 1.12.2026, bis 25 MB)
+    'kgvbak', 'svgsicherung',
   };
 
   /// Pfad mit „/“, ohne führenden oder doppelten Schrägstrich.
