@@ -306,7 +306,7 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
     }
     if (a.status == 403) throw SvgCloudKeinSchreibrecht(was, a.serverText);
     if (a.status == 413) {
-      throw SvgCloudFehler('Die Datei ist für die SVGCloud zu groß (höchstens 10 MB, Sicherungen unter backups/ 25 MB).', status: 413);
+      throw SvgCloudFehler('Die Datei ist für die SVGCloud zu groß (höchstens 10 MB, Sicherungen unter backups/ 50 MB).', status: 413);
     }
     if (a.status == 507) throw SvgCloudFehler('Der Speicherplatz des Vereins in der SVGCloud ist voll.', status: 507);
     throw SvgCloudFehler('Die SVGCloud meldet einen Fehler (${a.status}) bei „$was“.', status: a.status);

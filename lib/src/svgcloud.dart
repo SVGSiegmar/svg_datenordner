@@ -199,8 +199,8 @@ class SvgCloudVerbindung implements SvgCloudSpeicher {
   static const int hoechstGroesse = 10 * 1024 * 1024;
 
   /// Sicherungen unter `backups/` (ZIP, `.kgvbak`, `.svgsicherung`) dürfen
-  /// bis 25 MB groß sein.
-  static const int hoechstGroesseSicherung = 25 * 1024 * 1024;
+  /// bis 50 MB groß sein.
+  static const int hoechstGroesseSicherung = 50 * 1024 * 1024;
 
   /// Erlaubte Größe für eine Datei an diesem Pfad.
   static int hoechstGroesseFuer(String pfad) {
@@ -212,7 +212,7 @@ class SvgCloudVerbindung implements SvgCloudSpeicher {
   /// Dateitypen, die der Server annimmt (PNG, JPG/JPEG und MD seit 27.11.2026 freigegeben).
   static const Set<String> erlaubteEndungen = {
     'json', 'csv', 'txt', 'pdf', 'xls', 'xlsx', 'zip', 'png', 'jpg', 'jpeg', 'md',
-    // Sicherungen unter backups/ (seit 1.12.2026, bis 25 MB)
+    // Sicherungen unter backups/ (seit 1.12.2026, bis 50 MB)
     'kgvbak', 'svgsicherung',
   };
 
@@ -444,7 +444,7 @@ class SvgCloudVerbindung implements SvgCloudSpeicher {
         throw SvgCloudVersionKonflikt(konfliktPfad ?? pfad, v);
       }
       if (res.statusCode == 413) {
-        throw SvgCloudFehler('Die Datei ist für die SVGCloud zu groß (höchstens 10 MB, Sicherungen unter backups/ 25 MB).', status: 413);
+        throw SvgCloudFehler('Die Datei ist für die SVGCloud zu groß (höchstens 10 MB, Sicherungen unter backups/ 50 MB).', status: 413);
       }
       final j = antwort.json;
       final text = j is Map ? (j['message'] ?? j['error'] ?? j['detail'])?.toString() : null;

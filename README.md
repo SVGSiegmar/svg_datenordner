@@ -9,7 +9,7 @@ Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: 
 ## 0.10.3 (01.12.2026): Sicherungen mit eigener Endung in der SVGCloud
 
 - `erlaubteEndungen` enthält jetzt `kgvbak` (Kleingartenverwaltung) und `svgsicherung` (Gartenvergabe, Gartenbegehung).
-- `hoechstGroesseFuer`: 25 MB gilt unter `backups/` für `.zip`, `.kgvbak` und `.svgsicherung`, sonst 10 MB.
+- `hoechstGroesseFuer`: 50 MB gilt unter `backups/` für `.zip`, `.kgvbak` und `.svgsicherung`, sonst 10 MB.
 - Gilt für die API-Verbindung und für WebDAV. Auf dem Server müssen beide Endungen in `backups/` freigegeben sein.
 
 ## 0.10.2 (29.11.2026): Vereinsprüfung – Schreibweisen und neu angelegte Ordner
