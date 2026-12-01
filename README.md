@@ -6,6 +6,11 @@ und Kassenbuch. Version 0.2.0 – Stand 19.11.2026.
 Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: `crypto`.
 
 
+## 0.10.4 (01.12.2026): Größere Dateien in der SVGCloud
+
+- Der Server nimmt seit 01.12.2026 Dateien bis 100 MiB an. `hoechstGroesse` und `hoechstGroesseSicherung` sind deshalb beide 100 MiB.
+- Freigegebene Endungen auf dem Server: alle bisherigen sowie `.kgvbak`, `.svgsicherung`, `.svgsicherung.zip`, `.zip`.
+
 ## 0.10.3 (01.12.2026): Sicherungen mit eigener Endung in der SVGCloud
 
 - `erlaubteEndungen` enthält jetzt `kgvbak` (Kleingartenverwaltung) und `svgsicherung` (Gartenvergabe, Gartenbegehung).

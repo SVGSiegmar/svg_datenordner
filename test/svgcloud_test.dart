@@ -186,9 +186,9 @@ void main() {
     test('kgvbak und svgsicherung sind erlaubt', () {
       expect(SvgCloudVerbindung.erlaubteEndungen, containsAll(['kgvbak', 'svgsicherung', 'zip']));
     });
-    test('50 MB nur unter backups/', () {
-      const gross = 50 * 1024 * 1024;
-      const klein = 10 * 1024 * 1024;
+    test('100 MB für alle Dateien', () {
+      const gross = 100 * 1024 * 1024;
+      const klein = 100 * 1024 * 1024;
       expect(SvgCloudVerbindung.hoechstGroesseFuer('backups/gartenbegehung/x.svgsicherung'), gross);
       expect(SvgCloudVerbindung.hoechstGroesseFuer('backups/kleingartenverwaltung/x.kgvbak'), gross);
       expect(SvgCloudVerbindung.hoechstGroesseFuer('backups/kassenbuch/x.zip'), gross);
