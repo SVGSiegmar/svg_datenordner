@@ -138,11 +138,12 @@ class Datenordner {
   /// [GeraeteAbgleich]: `geraete/<app>/<Gerätename>.json`.
   Directory get geraeteOrdner => Directory(pfad(['geraete']));
 
-  File geraeteAbgleichDatei(String app, String geraet) => File(pfad([
-        'geraete',
-        dateinameSicher(app).toLowerCase(),
-        '${dateinameSicher(geraet)}.json',
-      ]));
+  File geraeteAbgleichDatei(String app, String geraet) =>
+      File(pfad(geraeteAbgleichPfad(app, geraet).split('/')));
+
+  /// Relativer Pfad der Abgleich-Datei (auch für die SVGCloud).
+  static String geraeteAbgleichPfad(String app, String geraet) =>
+      'geraete/${dateinameSicher(app).toLowerCase()}/${dateinameSicher(geraet)}.json';
 
   /// Dokumentenordner einer Parzelle – genau wie in der Kleingartenverwaltung:
   /// dokumente/<Kategorie>/Parzelle <Nr>/

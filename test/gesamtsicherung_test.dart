@@ -24,6 +24,50 @@ Future<Map<String, String>> _inhalt(Directory d,
   return m;
 }
 
+/// Kleiner Ersatz für die SVGCloud im Speicher.
+class _ErsatzCloud implements SvgCloudSpeicher {
+  final dateien = <String, List<int>>{};
+  final versionen = <String, int>{};
+  bool aus = false;
+
+  CloudDatei _d(String p) => CloudDatei(id: p, pfad: p, version: versionen[p]!);
+
+  void _netz() {
+    if (aus) throw SvgCloudOffline();
+  }
+
+  @override
+  Future<List<CloudDatei>> dateiliste() async {
+    _netz();
+    return [for (final p in dateien.keys) _d(p)];
+  }
+
+  @override
+  Future<CloudDatei?> datei(String pfad) async {
+    _netz();
+    return dateien.containsKey(pfad) ? _d(pfad) : null;
+  }
+
+  @override
+  Future<List<int>> herunterladen(CloudDatei datei) async {
+    _netz();
+    return dateien[datei.pfad]!;
+  }
+
+  @override
+  Future<CloudDatei> speichern(String pfad, List<int> inhalt,
+      {required String erwarteteFassung}) async {
+    _netz();
+    final jetzt = dateien.containsKey(pfad) ? 'v${versionen[pfad]}' : '';
+    if (jetzt != erwarteteFassung) {
+      throw SvgCloudVersionKonflikt(pfad, versionen[pfad]);
+    }
+    dateien[pfad] = inhalt;
+    versionen[pfad] = (versionen[pfad] ?? 0) + 1;
+    return _d(pfad);
+  }
+}
+
 void main() {
   late Directory tmp;
   late Directory zielTmp;
@@ -218,6 +262,88 @@ void main() {
           throwsA(isA<SchreibsperreBelegt>()));
       expect(zielTmp.listSync(), isEmpty);
       await fremd.freigeben();
+    });
+
+    test('backups/ gehört dazu, nur temp/ und Sperren nicht', () async {
+      await beispielOrdner();
+      await schreibe('backups/kassenbuch/kb_2026-12-01.svgsicherung', 'kb');
+      await schreibe('backups/Verwaltung 2026-12-01.kgvbak', 'kgv');
+      await schreibe('temp/zwischen.txt', 'temp');
+      final e = await gs().erstellen(zielTmp.path);
+      final pfade = (await Gesamtsicherung.dateiPruefen(e.datei))
+          .dateien
+          .map((d) => d.pfad)
+          .toSet();
+      expect(pfade, contains('backups/kassenbuch/kb_2026-12-01.svgsicherung'));
+      expect(pfade, contains('backups/Verwaltung 2026-12-01.kgvbak'));
+      expect(pfade.any((p) => p.startsWith('temp/')), isFalse);
+      expect(e.anzahlDateien, erwartet + 2);
+    });
+
+    test('wartende SVGCloud-Änderungen: Hinweis im Bericht, sonst nachholen',
+        () async {
+      await beispielOrdner();
+      final cloud = _ErsatzCloud()
+        ..dateien['daten/kassenbuch.json'] = utf8.encode('{"a":1}')
+        ..versionen['daten/kassenbuch.json'] = 1;
+      final kb = CloudGemeinsameDaten(cloud,
+          pfad: 'daten/kassenbuch.json',
+          zwischenspeicher: Directory('${zielTmp.path}/zw'));
+      await kb.lesen();
+      cloud.aus = true;
+      await expectLater(kb.aendern((d) => d['a'] = 2),
+          throwsA(isA<SvgCloudOffline>()));
+      expect(await kb.hatAusstehendes(), isTrue);
+
+      // ohne Netz: bleibt offen, Bericht weist darauf hin
+      final w1 = await Gesamtsicherung.wartendeNachholen([kb]);
+      expect(w1.allesNachgeholt, isFalse);
+      expect(w1.offen.keys, ['daten/kassenbuch.json']);
+      final b1 = await gs().bericht(wartende: w1);
+      expect(b1.hatHinweise, isTrue);
+      expect(b1.text, contains('wartet noch 1 Änderung auf die SVGCloud'));
+
+      // mit Netz: wird vor dem Sichern hochgeladen
+      cloud.aus = false;
+      final w2 = await Gesamtsicherung.wartendeNachholen([kb]);
+      expect(w2.nachgeholt, ['daten/kassenbuch.json']);
+      expect(w2.allesNachgeholt, isTrue);
+      expect(jsonDecode(utf8.decode(cloud.dateien['daten/kassenbuch.json']!)),
+          {'a': 2});
+      expect((await gs().bericht(wartende: w2)).hatHinweise, isFalse);
+
+      // Konflikt: ein anderes Gerät hat inzwischen gespeichert
+      cloud.aus = true;
+      await expectLater(kb.aendern((d) => d['a'] = 3),
+          throwsA(isA<SvgCloudOffline>()));
+      cloud.aus = false;
+      cloud.dateien['daten/kassenbuch.json'] = utf8.encode('{"a":9}');
+      cloud.versionen['daten/kassenbuch.json'] = 7;
+      final w3 = await Gesamtsicherung.wartendeNachholen([kb]);
+      expect(w3.offen['daten/kassenbuch.json'], contains('anderen Gerät'));
+      expect(await kb.hatAusstehendes(), isTrue);
+    });
+
+    test('Geräte mit SVGCloud melden wartende Änderungen über geraete/',
+        () async {
+      final cloud = _ErsatzCloud();
+      await GeraeteAbgleich.schreibenCloud(cloud,
+          app: 'Kassenbuch', geraet: 'iPad Kasse', nochNichtImOrdner: 1);
+      await GeraeteAbgleich.schreibenCloud(cloud,
+          app: 'Kassenbuch', geraet: 'iPad Kasse', nochNichtImOrdner: 2);
+      const pfad = 'geraete/kassenbuch/iPad Kasse.json';
+      expect(Datenordner.geraeteAbgleichPfad('Kassenbuch', 'iPad Kasse'), pfad);
+      expect(cloud.versionen[pfad], 2);
+      final g = GeraeteAbgleich.fromJson(
+          jsonDecode(utf8.decode(cloud.dateien[pfad]!)))!;
+      expect(g.nochNichtImOrdner, 2);
+      expect(g.geraet, 'iPad Kasse');
+
+      // Am Mac (WebDAV-Laufwerk) liegt dieselbe Datei im Datenordner
+      await schreibe(pfad, utf8.decode(cloud.dateien[pfad]!));
+      final b = await gs().bericht();
+      expect(b.hatHinweise, isTrue);
+      expect(b.text, contains('2 noch nicht im Datenordner'));
     });
 
     test('Bericht nennt Geräte, die länger nicht verbunden waren', () async {

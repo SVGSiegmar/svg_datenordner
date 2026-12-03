@@ -6,6 +6,13 @@ und Kassenbuch. Version 0.2.0 – Stand 19.11.2026.
 Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: `crypto`.
 
 
+## 0.11.1 (03.12.2026): Gesamtsicherung – wartende SVGCloud-Änderungen
+
+- `Gesamtsicherung.wartendeNachholen([CloudGemeinsameDaten …])`: lädt Änderungen hoch, die auf diesem Gerät ohne Netz im Zwischenspeicher warten (vor dem Bericht aufrufen). Ohne Netz oder bei Konflikt bleiben sie liegen und werden im Ergebnis genannt; `bericht(wartende: …)` zeigt dann „Auf diesem Gerät warten noch n Änderungen auf die SVGCloud. Sie fehlen in der Sicherung“.
+- `GeraeteAbgleich.schreibenCloud(verbindung, app:, geraet:, nochNichtImOrdner:)`: Geräte, die direkt mit der SVGCloud arbeiten (Tablet, Telefon), melden ihre wartenden Änderungen in `geraete/<app>/<Gerät>.json`. Die Gesamtsicherung am Mac/PC zeigt sie im Bericht.
+- `Datenordner.geraeteAbgleichPfad(app, geraet)`.
+- Klargestellt und getestet: `backups/` gehört zur Gesamtsicherung (auch `backups/kassenbuch/`); ausgenommen sind nur Sperren (`locks/`, `*.lock`), `temp/`, NAS-Papierkorb und Hilfsdateien sowie `backups/vor_wiederherstellung/` und frühere `Gesamtsicherung_*.zip`.
+
 ## 0.11.0 (03.12.2026): Gesamtsicherung und Wiederherstellung
 
 Grundsatz ab jetzt: **Alles, was ein Verein braucht, liegt im Datenordner.** Nur Geräte-Einstellungen (gewählter Ordner, Fenster, Schriftgröße) bleiben lokal. Eine Gesamtsicherung ist deshalb eine einzige Datei mit allem.

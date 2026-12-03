@@ -4,9 +4,12 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'cloud_daten.dart';
 import 'datenordner.dart';
+import 'gemeinsame_daten.dart';
 import 'ordner_umzug.dart';
 import 'schreibsperre.dart';
+import 'svgcloud.dart';
 import 'vereinskennung.dart';
 import 'zip_einfach.dart';
 
@@ -111,6 +114,10 @@ class GesamtsicherungFehler implements Exception {
 /// `geraete/<app>/<Gerätename>.json`. Die Gesamtsicherung zeigt daraus,
 /// welches Gerät länger nicht verbunden war – dessen Begehungen fehlen
 /// dann in der Sicherung.
+///
+/// Ab 0.11.1 auch für Geräte, die direkt mit der SVGCloud arbeiten
+/// ([schreibenCloud]): `nochNichtImOrdner` = Änderungen, die ohne Netz im
+/// Zwischenspeicher des Geräts warten.
 class GeraeteAbgleich {
   GeraeteAbgleich({
     required this.app,
@@ -193,6 +200,41 @@ class GeraeteAbgleich {
     }
   }
 
+  /// Wie [schreiben], aber für Geräte, die direkt mit der SVGCloud arbeiten
+  /// (iPad, iPhone, Android über WebDAV oder Datei-API). Am besten nach
+  /// jedem erfolgreichen [CloudGemeinsameDaten.nachholen] und beim Start
+  /// aufrufen. Ohne Netz wird [SvgCloudOffline] geworfen – dann einfach
+  /// beim nächsten Mal.
+  static Future<void> schreibenCloud(
+    SvgCloudSpeicher verbindung, {
+    required String app,
+    required String geraet,
+    int anzahl = 0,
+    int nochNichtImOrdner = 0,
+    DateTime? zeitpunkt,
+  }) async {
+    final eintrag = GeraeteAbgleich(
+      app: app,
+      geraet: geraet,
+      zeitpunkt: zeitpunkt ?? DateTime.now(),
+      anzahl: anzahl,
+      nochNichtImOrdner: nochNichtImOrdner,
+    );
+    final pfad = Datenordner.geraeteAbgleichPfad(app, geraet);
+    final bytes = utf8.encode(
+        const JsonEncoder.withIndent('  ').convert(eintrag.toJson()));
+    for (var versuch = 0;; versuch++) {
+      final vorhanden = await verbindung.datei(pfad);
+      try {
+        await verbindung.speichern(pfad, bytes,
+            erwarteteFassung: vorhanden?.fassung ?? '');
+        return;
+      } on SvgCloudVersionKonflikt {
+        if (versuch >= 2) rethrow;
+      }
+    }
+  }
+
   /// Alle Abgleich-Dateien im Ordner `geraete/`, nach App und Gerät sortiert.
   static Future<List<GeraeteAbgleich>> alleLesen(Datenordner ordner) async {
     final wurzel = ordner.geraeteOrdner;
@@ -219,6 +261,35 @@ class GeraeteAbgleich {
   }
 }
 
+/// Ergebnis von [Gesamtsicherung.wartendeNachholen] (ab 0.11.1).
+class WartendeAenderungen {
+  WartendeAenderungen({required this.nachgeholt, required this.offen});
+
+  /// Keine wartenden Änderungen auf diesem Gerät.
+  static final WartendeAenderungen keine =
+      WartendeAenderungen(nachgeholt: const [], offen: const {});
+
+  /// Dateien, deren wartende Änderung jetzt hochgeladen wurde.
+  final List<String> nachgeholt;
+
+  /// Dateien, deren Änderung weiter nur auf diesem Gerät liegt, mit Grund.
+  final Map<String, String> offen;
+
+  bool get allesNachgeholt => offen.isEmpty;
+
+  /// Satz für Bericht und Meldung (leer, wenn nichts offen ist).
+  String get text {
+    if (offen.isEmpty) return '';
+    final z = StringBuffer(offen.length == 1
+        ? 'Auf diesem Gerät wartet noch 1 Änderung auf die SVGCloud. Sie fehlt in der Sicherung:'
+        : 'Auf diesem Gerät warten noch ${offen.length} Änderungen auf die SVGCloud. Sie fehlen in der Sicherung:');
+    for (final e in offen.entries) {
+      z.write('\n• ${e.key}: ${e.value}');
+    }
+    return z.toString();
+  }
+}
+
 /// Bericht vor dem Sichern.
 class GesamtsicherungBericht {
   GesamtsicherungBericht({
@@ -229,7 +300,12 @@ class GesamtsicherungBericht {
     required this.geraete,
     required this.jetzt,
     required this.nichtVerbundenNach,
-  });
+    WartendeAenderungen? wartende,
+  }) : wartende = wartende ?? WartendeAenderungen.keine;
+
+  /// Änderungen dieser App, die auf diesem Gerät noch auf die SVGCloud
+  /// warten (ab 0.11.1).
+  final WartendeAenderungen wartende;
 
   final String vereinsname;
   final String vereinskennung;
@@ -246,6 +322,7 @@ class GesamtsicherungBericht {
       .toList();
 
   bool get hatHinweise =>
+      !wartende.allesNachgeholt ||
       langeNichtVerbunden.isNotEmpty ||
       geraete.any((g) => g.nochNichtImOrdner > 0);
 
@@ -257,9 +334,10 @@ class GesamtsicherungBericht {
     z.writeln('${GesamtsicherungFormat.zahl(anzahlDateien)} '
         '${anzahlDateien == 1 ? 'Datei' : 'Dateien'}, '
         '${GesamtsicherungFormat.groesse(bytes)}');
+    if (!wartende.allesNachgeholt) z.writeln(wartende.text);
     if (geraete.isEmpty) {
-      z.writeln('Bisher hat sich kein Gerät der Gartenbegehung im Datenordner '
-          'gemeldet.');
+      z.writeln('Bisher hat sich kein Gerät mit eigenem Zwischenspeicher '
+          '(Gartenbegehung, SVGCloud auf Tablet/Telefon) im Datenordner gemeldet.');
     } else {
       z.writeln('Letzter Abgleich der Geräte mit dem Datenordner:');
       for (final g in geraete) {
@@ -273,13 +351,14 @@ class GesamtsicherungBericht {
               'Gerät liegt, fehlt in der Sicherung');
         }
         if (g.nochNichtImOrdner > 0) {
-          teile.add('${g.nochNichtImOrdner} noch nicht im Datenordner');
+          teile.add('${g.nochNichtImOrdner} noch nicht im Datenordner '
+              '(warten auf dem Gerät, fehlen in der Sicherung)');
         }
         z.writeln('• ${teile.join('; ')}');
       }
-      if (langeNichtVerbunden.isNotEmpty) {
+      if (hatHinweise) {
         z.writeln('Tipp: Diese Geräte kurz mit dem Datenordner verbinden '
-            '(Gartenbegehung öffnen), dann erst sichern.');
+            '(App öffnen, Netz an), dann erst sichern.');
       }
     }
     return z.toString().trimRight();
@@ -522,7 +601,7 @@ class Gesamtsicherung {
   })  : geraet = geraet ?? _rechnername(),
         _uhr = uhr ?? DateTime.now;
 
-  static const String bausteinVersion = '0.11.0';
+  static const String bausteinVersion = '0.11.1';
   static const String format = 'svg-gesamtsicherung';
   static const int formatVersion = 1;
 
@@ -666,8 +745,12 @@ class Gesamtsicherung {
 
   /// Bericht vor dem Sichern: Größe, Anzahl Dateien, letzter Abgleich je
   /// Gerät. Ändert nichts.
+  ///
+  /// [wartende]: Ergebnis von [wartendeNachholen], wenn diese App auf
+  /// diesem Gerät mit der SVGCloud arbeitet.
   Future<GesamtsicherungBericht> bericht({
     Duration nichtVerbundenNach = standardNichtVerbundenNach,
+    WartendeAenderungen? wartende,
   }) async {
     await _ordnerPruefen();
     final dateien = await _dateien();
@@ -690,7 +773,33 @@ class Gesamtsicherung {
       geraete: await GeraeteAbgleich.alleLesen(ordner),
       jetzt: _uhr(),
       nichtVerbundenNach: nichtVerbundenNach,
+      wartende: wartende,
     );
+  }
+
+  /// Lädt Änderungen hoch, die auf diesem Gerät ohne Netz im Zwischenspeicher
+  /// warten (SVGCloud, ab 0.11.1). Vor [bericht] aufrufen und das Ergebnis
+  /// dort übergeben. Konflikte werden nicht aufgelöst, sondern gemeldet –
+  /// die App klärt sie wie gewohnt („Neu laden“ / „Meine Fassung speichern“).
+  static Future<WartendeAenderungen> wartendeNachholen(
+      Iterable<CloudGemeinsameDaten> dateien) async {
+    final nachgeholt = <String>[];
+    final offen = <String, String>{};
+    for (final d in dateien) {
+      if (!await d.hatAusstehendes()) continue;
+      try {
+        await d.nachholen();
+        nachgeholt.add(d.pfad);
+      } on SvgCloudOffline {
+        offen[d.pfad] = 'keine Verbindung zur SVGCloud';
+      } on DatenWurdenGeaendert {
+        offen[d.pfad] = 'inzwischen auf einem anderen Gerät geändert – in der '
+            'App „Neu laden“ oder „Meine Fassung speichern“ wählen';
+      } on SvgCloudFehler catch (f) {
+        offen[d.pfad] = f.meldung;
+      }
+    }
+    return WartendeAenderungen(nachgeholt: nachgeholt, offen: offen);
   }
 
   // --------------------------------------------------------------- Erstellen
