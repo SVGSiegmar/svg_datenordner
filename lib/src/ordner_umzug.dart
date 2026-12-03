@@ -113,7 +113,11 @@ class OrdnerUmzug {
     '.fseventsd',
   };
 
-  /// Einzelne Dateien, die nie mitgenommen werden.
+  /// Einzelne Dateien, die nie mitgenommen werden (Hilfsdateien des
+  /// Systems, Sperrdateien, halb geschriebene Dateien). Öffentlich ab 0.11.0,
+  /// damit die Gesamtsicherung dieselbe Regel nutzt.
+  static bool istHilfsdatei(String name) => _dateiAuslassen(name);
+
   static bool _dateiAuslassen(String name) =>
       name == '.DS_Store' ||
       name == 'Thumbs.db' ||

@@ -6,6 +6,24 @@ und Kassenbuch. Version 0.2.0 – Stand 19.11.2026.
 Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: `crypto`.
 
 
+## 0.11.0 (03.12.2026): Gesamtsicherung und Wiederherstellung
+
+Grundsatz ab jetzt: **Alles, was ein Verein braucht, liegt im Datenordner.** Nur Geräte-Einstellungen (gewählter Ordner, Fenster, Schriftgröße) bleiben lokal. Eine Gesamtsicherung ist deshalb eine einzige Datei mit allem.
+
+- `Gesamtsicherung(ordner, app:, appVersion:, benutzer:, vereinsname:)` – gleich für gemeinsamen Ordner und „Nur auf diesem Gerät“ (dann den lokalen Datenordner der App übergeben).
+- `bericht()`: Größe, Anzahl Dateien, je Gerät der letzte Abgleich mit dem Datenordner (aus `geraete/`), Hinweis bei Geräten, die länger als 14 Tage nicht verbunden waren. Ändert nichts.
+- `liegtImDatenordner(ziel)` / `erstellen(ziel, imDatenordnerBestaetigt:)`: ZIP `Gesamtsicherung_<Verein>_<JJJJ-MM-TT_HHMM>.zip` mit dem ganzen Ordner unter `datenordner/` und `sicherung.json` (Verein, Vereinskennung, Zeitpunkt, Gerät, App und Version, Baustein-Version, Anzahl Dateien, SHA-256 je Datei). Ausgenommen: `locks/`, `#recycle`, `@eaDir`, Hilfsdateien wie bei `OrdnerUmzug`, `backups/vor_wiederherstellung/` und frühere `Gesamtsicherung_*.zip`. Während des Packens wird die gemeinsame Schreibsperre gehalten (und frisch gehalten). Danach wird das ZIP neu geöffnet und jede Prüfsumme verglichen – erst dann „Sicherung fertig“. Bei Fehler oder Abbruch bleibt keine halbe Datei liegen.
+- Ziel im Datenordner → `GesamtsicherungFehler` mit Art `zielImDatenordner` (Rückfrage, dann mit `imDatenordnerBestaetigt: true`).
+- `Gesamtsicherung.dateiPruefen(zip)`: prüft `sicherung.json` und alle Prüfsummen.
+- `zurueckspielenPruefen(zip, eigeneKennung:)`: Vereinskennung (anderer Verein → anhalten, ähnlicher Name/andere Kennung → Rückfrage), Bericht mit Datum der Sicherung und was ersetzt, zurückkommt oder entfernt wird. Ändert nichts.
+- `zurueckspielen(zip, bestaetigt: true, rueckfrageBestaetigt:)`: jetziger Stand als Gesamtsicherung nach `backups/vor_wiederherstellung/`, Inhalt in einen Zwischenordner entpacken (bis hier unverändert, Abbruch möglich), dann unter Schreibsperre ersetzen; `locks/` und `backups/vor_wiederherstellung/` bleiben unangetastet. Danach Nachprüfung jeder Datei. Die App lädt neu; andere Geräte erkennen die geänderte Prüfsumme.
+- `GeraeteAbgleich.schreiben(ordner, app:, geraet:, anzahl:, nochNichtImOrdner:)` – je Gerät `geraete/<app>/<Gerät>.json` (für die Gartenbegehung).
+- Neue Pfade in `Datenordner`: `begehungenOrdner`, `vorlagenOrdner(app)`, `logosOrdner`, `backupsOrdner`, `vorWiederherstellungOrdner`, `geraeteOrdner`, `geraeteAbgleichDatei`.
+- `GesamtsicherungTexte`: gleiche Texte für den Menüpunkt in allen vier Apps.
+- `Schreibsperre.auffrischen()`, `OrdnerUmzug.istHilfsdatei()`.
+- ZIP ohne fremdes Paket (Deflate, UTF-8-Dateinamen, ZIP64 über 4 GB) – lesbar mit Finder und Windows-Explorer.
+- Abwärtskompatibel.
+
 ## 0.10.4 (01.12.2026): Größere Dateien in der SVGCloud
 
 - Der Server nimmt seit 01.12.2026 Dateien bis 100 MiB an. `hoechstGroesse` und `hoechstGroesseSicherung` sind deshalb beide 100 MiB.

@@ -12,7 +12,11 @@
 ///   dokumente/<Kategorie>/Parzelle <Nr>/ (ohne Datumsordner)
 ///                              z. B. Begehung (Gartenbegehung),
 ///                              Pachtvertrag (Gartenvergabe)
-///   rechnungen/, backups/, protokoll/
+///   rechnungen/, backups/, protokoll/, logos/
+///   begehungen/                Begehungen samt Fotos (ab 0.11.0)
+///   vorlagen/<app>/            Vorlagen, z. B. vorlagen/gartenvergabe/
+///   geraete/<app>/<Gerät>.json letzter Abgleich je Gerät (ab 0.11.0)
+///   backups/vor_wiederherstellung/  Stand vor dem Zurückspielen
 /// ```
 library svg_datenordner;
 
@@ -28,3 +32,4 @@ export 'src/svgcloud.dart';
 export 'src/svgcloud_webdav.dart';
 export 'src/cloud_daten.dart';
 export 'src/benutzer.dart';
+export 'src/gesamtsicherung.dart';

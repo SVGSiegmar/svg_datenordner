@@ -113,6 +113,37 @@ class Datenordner {
 
   Directory get rechnungenOrdner => Directory(pfad(['rechnungen']));
 
+  /// Ab 0.11.0: Ablageorte, damit alles, was ein Verein braucht, im
+  /// Datenordner liegt und von der [Gesamtsicherung] erfasst wird.
+
+  /// Begehungen der Gartenbegehung samt Fotos (Aufbau darunter legt die
+  /// Gartenbegehung fest, je Begehung eine eigene Kennung).
+  Directory get begehungenOrdner => Directory(pfad(['begehungen']));
+
+  /// Vorlagen einer App, z. B. `vorlagen/gartenvergabe/`.
+  Directory vorlagenOrdner(String app) =>
+      Directory(pfad(['vorlagen', dateinameSicher(app).toLowerCase()]));
+
+  /// Vereinslogo und weitere Bilder des Vereins.
+  Directory get logosOrdner => Directory(pfad(['logos']));
+
+  Directory get backupsOrdner => Directory(pfad(['backups']));
+
+  /// Hier legt das Zurückspielen einer Gesamtsicherung vorher den
+  /// bisherigen Stand ab. Wird nie zurückgespielt oder überschrieben.
+  Directory get vorWiederherstellungOrdner =>
+      Directory(pfad(['backups', 'vor_wiederherstellung']));
+
+  /// Je Gerät eine kleine Datei mit dem letzten Abgleich, siehe
+  /// [GeraeteAbgleich]: `geraete/<app>/<Gerätename>.json`.
+  Directory get geraeteOrdner => Directory(pfad(['geraete']));
+
+  File geraeteAbgleichDatei(String app, String geraet) => File(pfad([
+        'geraete',
+        dateinameSicher(app).toLowerCase(),
+        '${dateinameSicher(geraet)}.json',
+      ]));
+
   /// Dokumentenordner einer Parzelle – genau wie in der Kleingartenverwaltung:
   /// dokumente/<Kategorie>/Parzelle <Nr>/
   ///

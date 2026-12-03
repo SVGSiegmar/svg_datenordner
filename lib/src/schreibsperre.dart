@@ -98,6 +98,21 @@ class Schreibsperre {
     }
   }
 
+  /// Hält eine lange gehaltene Sperre frisch (ab 0.11.0, z. B. während der
+  /// Gesamtsicherung), damit andere Apps sie nicht nach [verwaistNach] als
+  /// verwaist übernehmen. Liefert false, wenn die Sperre inzwischen einer
+  /// anderen App gehört – dann gilt sie als verloren.
+  Future<bool> auffrischen() async {
+    if (!_gehalten) return false;
+    final aktuell = await inhaber();
+    if (aktuell != null && aktuell['id'] != id) {
+      _gehalten = false;
+      return false;
+    }
+    await datei.writeAsString(jsonEncode(_eintrag()), flush: true);
+    return true;
+  }
+
   /// Gibt die Sperre frei – aber nur die eigene.
   Future<void> freigeben() async {
     if (!_gehalten) return;
