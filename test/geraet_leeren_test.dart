@@ -189,6 +189,8 @@ void main() {
       Directory('relativ/ordner'),
       Directory('/'),
       Directory('/tmp'),
+      Directory('/Users/siegmar/Documents'),
+      Directory('/home/runner/Dokumente'),
       if (Platform.environment['HOME'] != null)
         Directory(Platform.environment['HOME']!),
     ]) {

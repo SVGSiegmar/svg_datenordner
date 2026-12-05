@@ -13,7 +13,7 @@ Setzt eine App auf diesem Gerät auf „wie neu installiert“, ohne sie zu lös
 - `GeraetLeeren(app:, appVersion:, datenbereich: [Ordner der App], einstellungen: {Schlüssel: Wert}, einstellungenLeeren: () async {…}, geschuetzt: [Datenordner des Vereins], lokalerDatenordner: …)` – das Paket kennt weder shared_preferences noch path_provider; die App übergibt Ordner, Einstellungen und das Löschen der Einstellungen.
 - `pruefen()`: Bericht für die Rückfrage (Dateien, Größe, Einstellungen, Warnung bei „Nur auf diesem Gerät“). Ändert nichts.
 - `liegtImDatenbereich(ziel)` / `ausfuehren(ziel, bestaetigt: true)`: zuerst Sicherung `Geraet_leeren_<App>_<Gerät>_<JJJJ-MM-TT_HHMM>.zip` (Datenbereich, `einstellungen.json`, `geraet.json` mit Prüfsummen), neu öffnen und jede Prüfsumme vergleichen; erst dann Inhalt des Datenbereichs entfernen (Ordner bleiben) und `einstellungenLeeren` aufrufen. Scheitert die Sicherung, wird nichts entfernt; nicht gesicherte Dateien bleiben liegen.
-- Im Datenordner des Vereins (`geschuetzt`) wird nie etwas entfernt, auch wenn er im Datenbereich liegt. Unsichere Ordner (leer, relativ, Laufwerk, Benutzerordner, zu weit oben) werden abgelehnt.
+- Im Datenordner des Vereins (`geschuetzt`) wird nie etwas entfernt, auch wenn er im Datenbereich liegt. Unsichere Ordner (leer, relativ, Laufwerk, Benutzerordner und Ordner direkt darin wie Dokumente/Downloads, zu weit oben) werden abgelehnt.
 - `GeraetLeeren.sicherungLesen(zip)`, `GeraetLeerenTexte`.
 - Abwärtskompatibel.
 

@@ -276,6 +276,12 @@ class GeraetLeeren {
       teile.removeAt(0);
     }
     if (teile.length < 3) return 'zu weit oben im Dateisystem ($roh)';
+    // Ordner direkt im Benutzerordner (Dokumente, Schreibtisch, Downloads …)
+    // gehören nicht der App – unter Windows und Linux liefert
+    // getApplicationDocumentsDirectory() genau so einen Ordner.
+    if ((teile.first == 'users' || teile.first == 'home') && teile.length < 4) {
+      return 'Ordner im Benutzerordner, gehört nicht der App ($roh)';
+    }
     for (final v in ['HOME', 'USERPROFILE']) {
       final h = Platform.environment[v];
       if (h != null && h.isNotEmpty) {
