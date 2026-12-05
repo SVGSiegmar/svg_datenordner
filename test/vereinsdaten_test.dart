@@ -99,4 +99,25 @@ void main() {
         isTrue);
     expect((await ort().lesen())!.felder['vereinsname'], 'B');
   });
+
+  test('Lücken im gemeinsamen Teil werden ohne Rückfrage gefüllt, auch das Logo',
+      () async {
+    await SvgVereinsdatenAbgleich.pruefen(
+      ort: ort(),
+      appWerte: {'vereinsname': 'KGV Sonnenblume e. V.'},
+      schonAbgeglichen: false,
+      geaendertVon: 'A',
+    );
+    final s = await SvgVereinsdatenAbgleich.pruefen(
+      ort: ort(),
+      appWerte: {'vereinsname': 'KGV Sonnenblume e. V.', 'telefon': '0345 123'},
+      appLogo: Uint8List.fromList([9, 9]),
+      schonAbgeglichen: false,
+      geaendertVon: 'B',
+    );
+    expect(s.schritt, SvgVereinsdatenSchritt.uebernehmen);
+    final v = await ort().lesen();
+    expect(v!.felder['telefon'], '0345 123');
+    expect(await ort().logoLesen(v.logoPfad), [9, 9]);
+  });
 }

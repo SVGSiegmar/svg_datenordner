@@ -343,8 +343,8 @@ class SvgVereinsdatenStand {
 /// Ablauf, in allen Apps gleich:
 /// * Beim Verbinden [pruefen]: Gemeinsamer Teil leer → Werte dieser App
 ///   eintragen. Schon abgeglichen (einmal je Gerät und Ordner) → gemeinsamen
-///   Teil übernehmen. Sonst nur echte Abweichungen fragen (leere Felder
-///   dieser App übernehmen ohne Rückfrage).
+///   Teil übernehmen. Leere Felder werden ohne Rückfrage gefüllt (in beide
+///   Richtungen, auch das Logo); gefragt wird nur bei echten Abweichungen.
 /// * Nach dem Abgleich [anwenden].
 /// * Nach „Speichern“ der Vereinsdaten in der App [teilen].
 class SvgVereinsdatenAbgleich {
@@ -370,12 +370,30 @@ class SvgVereinsdatenAbgleich {
       return SvgVereinsdatenStand(SvgVereinsdatenSchritt.eingetragen,
           gemeinsam: v, werte: v.felder, logo: appLogo);
     }
-    final g = gemeinsam.felder;
-    final gLogo = await ort.logoLesen(gemeinsam.logoPfad);
+    var g = gemeinsam.felder;
+    var gLogo = await ort.logoLesen(gemeinsam.logoPfad);
     if (schonAbgeglichen) {
       return SvgVereinsdatenStand(SvgVereinsdatenSchritt.uebernehmen,
           gemeinsam: gemeinsam, werte: g, logo: gLogo);
     }
+    // Lücken füllen ohne Rückfrage: Ist ein Feld im gemeinsamen Teil leer und
+    // hat diese App einen Wert, gilt der Wert dieser App. Ebenso das Logo.
+    final luecken = <String, String>{
+      for (final e in appWerte.entries)
+        if (SvgVereinsdaten.bezeichnung.containsKey(e.key) &&
+            e.value.trim().isNotEmpty &&
+            (g[e.key] ?? '').trim().isEmpty)
+          e.key: e.value,
+    };
+    final logoFehlt = gLogo == null && appLogo != null;
+    if (luecken.isNotEmpty || logoFehlt) {
+      gemeinsam.felderSetzen(luecken);
+      if (logoFehlt) await ort.logoSchreiben(gemeinsam, appLogo);
+      await ort.schreiben(gemeinsam, geaendertVon: geaendertVon, benutzer: benutzer);
+      g = gemeinsam.felder;
+      if (logoFehlt) gLogo = appLogo;
+    }
+    // Nur echte Abweichungen fragen: beide Seiten haben einen Wert.
     final felder = [
       for (final f in SvgVereinsdaten.unterschiede(g, appWerte))
         if ((appWerte[f] ?? '').trim().isNotEmpty) f,
