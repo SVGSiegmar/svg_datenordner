@@ -6,6 +6,17 @@ und Kassenbuch. Version 0.2.0 – Stand 19.11.2026.
 Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: `crypto`.
 
 
+## 0.13.0 (06.12.2026): Gerät leeren
+
+Setzt eine App auf diesem Gerät auf „wie neu installiert“, ohne sie zu löschen – gleich in allen vier Apps (Einstellungen › Sicherungen, Knopf `GeraetLeerenTexte.knopf`).
+
+- `GeraetLeeren(app:, appVersion:, datenbereich: [Ordner der App], einstellungen: {Schlüssel: Wert}, einstellungenLeeren: () async {…}, geschuetzt: [Datenordner des Vereins], lokalerDatenordner: …)` – das Paket kennt weder shared_preferences noch path_provider; die App übergibt Ordner, Einstellungen und das Löschen der Einstellungen.
+- `pruefen()`: Bericht für die Rückfrage (Dateien, Größe, Einstellungen, Warnung bei „Nur auf diesem Gerät“). Ändert nichts.
+- `liegtImDatenbereich(ziel)` / `ausfuehren(ziel, bestaetigt: true)`: zuerst Sicherung `Geraet_leeren_<App>_<Gerät>_<JJJJ-MM-TT_HHMM>.zip` (Datenbereich, `einstellungen.json`, `geraet.json` mit Prüfsummen), neu öffnen und jede Prüfsumme vergleichen; erst dann Inhalt des Datenbereichs entfernen (Ordner bleiben) und `einstellungenLeeren` aufrufen. Scheitert die Sicherung, wird nichts entfernt; nicht gesicherte Dateien bleiben liegen.
+- Im Datenordner des Vereins (`geschuetzt`) wird nie etwas entfernt, auch wenn er im Datenbereich liegt. Unsichere Ordner (leer, relativ, Laufwerk, Benutzerordner, zu weit oben) werden abgelehnt.
+- `GeraetLeeren.sicherungLesen(zip)`, `GeraetLeerenTexte`.
+- Abwärtskompatibel.
+
 ## 0.11.1 (03.12.2026): Gesamtsicherung – wartende SVGCloud-Änderungen
 
 - `Gesamtsicherung.wartendeNachholen([CloudGemeinsameDaten …])`: lädt Änderungen hoch, die auf diesem Gerät ohne Netz im Zwischenspeicher warten (vor dem Bericht aufrufen). Ohne Netz oder bei Konflikt bleiben sie liegen und werden im Ergebnis genannt; `bericht(wartende: …)` zeigt dann „Auf diesem Gerät warten noch n Änderungen auf die SVGCloud. Sie fehlen in der Sicherung“.
