@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 
 import 'datenordner.dart';
 import 'gesamtsicherung.dart' show GesamtsicherungFormat;
+import 'lokaler_stand.dart';
 import 'zip_einfach.dart';
 
 /// Gleiche Texte in allen vier Apps (Einstellungen › Sicherungen).
@@ -74,9 +75,14 @@ class GeraetLeerenBericht {
     required this.anzahlEinstellungen,
     required this.geschuetzt,
     required this.lokalerDatenordner,
+    this.zuletztAbgeglichen,
   });
 
   final String app;
+
+  /// Stempel dieses Geräts ([LokalerStand]): mit welchem Verein zuletzt
+  /// abgeglichen (null = keiner gefunden).
+  final LokalerStempel? zuletztAbgeglichen;
 
   /// Ordner des Datenbereichs, deren Inhalt entfernt wird.
   final List<String> ordner;
@@ -98,6 +104,11 @@ class GeraetLeerenBericht {
         '(${GesamtsicherungFormat.groesse(bytes)})');
     z.writeln('• $anzahlEinstellungen gemerkte Einstellungen '
         '(gewählte Ordner, Fenster, Schriftgröße, Name …)');
+    final st = zuletztAbgeglichen;
+    if (st != null && (st.verein.isNotEmpty || st.kennung.isNotEmpty)) {
+      z.writeln('Der Stand dieses Geräts gehört zuletzt zu: '
+          '${st.verein.isNotEmpty ? st.verein : 'Vereinskennung ${st.kennung}'}.');
+    }
     final lokal = lokalerDatenordner;
     if (lokal != null && lokal.isNotEmpty) {
       z.writeln('Achtung: Diese App arbeitet „Nur auf diesem Gerät“. Die '
@@ -377,8 +388,19 @@ class GeraetLeeren {
         // Größe unbekannt
       }
     }
+    LokalerStempel? stempel;
+    for (final d in datenbereich) {
+      final f = File('${d.path}${Platform.pathSeparator}${LokalerStand.dateiname}');
+      try {
+        if (await f.exists()) {
+          stempel = LokalerStempel.fromJson(jsonDecode(await f.readAsString()));
+          if (stempel != null) break;
+        }
+      } catch (_) {}
+    }
     return GeraetLeerenBericht(
       app: app,
+      zuletztAbgeglichen: stempel,
       ordner: [for (final d in datenbereich) d.path],
       anzahlDateien: dateien.length,
       bytes: bytes,

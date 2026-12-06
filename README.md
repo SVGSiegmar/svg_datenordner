@@ -6,6 +6,18 @@ und Kassenbuch. Version 0.2.0 – Stand 19.11.2026.
 Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: `crypto`.
 
 
+## 0.14.0 (06.12.2026): Schutz vor Rückkopplung und klare Betriebsart
+
+Bisher in jeder App einzeln gebaut, jetzt einmal im Paket (`LokalerStand`), mit denselben Meldungen (`LokalerStandTexte`). „Gerät leeren“ und dieser Schutz nutzen dieselbe Vereinskennung (`daten/verein.json`).
+
+- **Stempel:** `LokalerStand(<Datenbereich der App>, app:)` merkt in `svg_lokaler_stand.json`, mit welchem Ordner (`ortVonOrdner` / `ortVonCloud`) und welcher Vereinskennung der Stand dieses Geräts zuletzt abgeglichen wurde: `stempeln(ort:, kennung:, verein:)` nach jedem Laden aus dem Ordner und nach dem Anlegen eines Bestands.
+- **Vor dem Schreiben:** `pruefen(ort:, kennungImOrdner:, kennungLesbar:, ordnerHatDaten:, bewusstUebernehmen:)` → `erlaubt` / `verweigert` (mit Grund) / `nichtPruefbar`. Die Kennung entscheidet, der Ort darf sich ändern (NAS neu eingebunden). Ohne Stempel, mit anderer Kennung, Ordner ohne Kennung oder geleert → verweigert.
+- **Verweigert:** `verwerfen(bytes)` legt den Stand des Geräts nach `<Datenbereich>/backups/verworfene_lokale_kopie/<App>_<Zeit>.json` (+ `.info.json`), nie in den Ordner; dann Stand des Ordners laden, stempeln, Meldung `LokalerStandTexte.verworfen(grund, ablage:)`.
+- **Betriebsart:** `umzugAbgeschlossen(ort:, kennung:, alterLokalerOrdner:)` trennt nach dem Umzug in einen gemeinsamen Ordner den bisherigen lokalen Datenordner (Hinweisdatei `NICHT_MEHR_BENUTZT.txt`); `darfLokalenOrdnerBenutzen(pfad)` ist danach false. `arbeitsweise(gemeinsamGewaehlt:, erreichbar:)` → `gemeinsam` / `nurLesen` / `keinStand` / `lokal` – bei Verbindungsabbruch nie Rückfall auf den lokalen Ordner. `aufLokalUmgestellt(ort:)` nur bei ausdrücklicher Wahl „Nur auf diesem Gerät“.
+- **Lesekopie:** `lesekopieMerken(relPfad, text, ort:, kennung:)` nach jedem Laden/Speichern; `lesekopieLesen(relPfad, ort:)` ohne Verbindung (nur vom selben Verein). Wird nie zurückgeschrieben. Meldungen `markeNurLesen`, `nurLesen(stand)`, `aendernGesperrt`, `keinStand`.
+- „Gerät leeren“ nennt im Bericht den Verein des Stempels (`zuletztAbgeglichen`) und entfernt Stempel, Lesekopien und verworfene Kopien mit dem Datenbereich.
+- Abwärtskompatibel.
+
 ## 0.13.0 (06.12.2026): Gerät leeren
 
 Setzt eine App auf diesem Gerät auf „wie neu installiert“, ohne sie zu löschen – gleich in allen vier Apps (Einstellungen › Sicherungen, Knopf `GeraetLeerenTexte.knopf`).
