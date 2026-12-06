@@ -6,6 +6,18 @@ und Kassenbuch. Version 0.2.0 – Stand 19.11.2026.
 Das Paket ist reines Dart (kein Flutter nötig) und hat nur eine Abhängigkeit: `crypto`.
 
 
+## 0.15.0 (06.12.2026): Weiterarbeiten ohne Verbindung, Übertragung danach
+
+Vorgabe Siegmar: Bei Verbindungsabbruch (NAS, Cloud-Ordner, SVGCloud) muss weitergearbeitet werden können; die neuen Daten werden nach dem Wiederverbinden übertragen, der Zwischenspeicher ist danach leer. Nur-Lesen ohne Verbindung (0.14.0) entfällt. Weiterhin nie Rückfall auf den alten lokalen Ordner.
+
+- `ZwischenspeicherDaten(GemeinsameDaten(…), stand: lokalerStand)` – Gegenstück zu `CloudGemeinsameDaten` für Ordner: mit Verbindung wie `GemeinsameDaten` (jeder Stand wird gemerkt), ohne Verbindung `lesen()` aus dem Zwischenspeicher und `aendern()` auf diesem Stand (`offline = true`, kein Fehler, die Änderung wartet). `nachholen()` überträgt mit Prüfsumme und nur in den Ordner desselben Vereins → `uebertragen` / `ohneVerbindung` / `spaeter` / `konflikt` / `verworfen`. Nach einem Konflikt `meineFassungSpeichern()` oder `ausstehendVerwerfen()` (wird beiseitegelegt). `aendern()` holt nach dem Wiederverbinden selbst zuerst nach. Ohne Verbindung und ohne gemerkten Stand: `OhneVerbindung`.
+- `DateiZwischenspeicher(ordner, ort:)` für Dokumente (PDF, Fotos): `ablegen(relPfad, bytes)` ohne Verbindung, `nachholen(datenordner)` legt sie ab, nie überschreibend.
+- SVGCloud: `CloudGemeinsameDaten` arbeitet ohne Netz weiter wie bisher (wartende Änderung, `nachholen()`).
+- `LokalerStand.arbeitsweise` liefert ohne Verbindung `Arbeitsweise.offline` (statt `nurLesen`, veraltet). Neue Texte `LokalerStandTexte.markeOffline`, `offline(wartend:, seit:)`, `uebertragen(n)`, `konflikt`, `knopfNeuLaden`, `knopfMeineFassung`; `markeNurLesen`, `nurLesen`, `aendernGesperrt` veraltet.
+- `Gesamtsicherung.wartendeNachholen(…, ordnerDaten:, ordnerDokumente:)` überträgt vor dem Sichern auch Wartendes des Ordners.
+- „Gerät leeren“ warnt im Bericht vor noch nicht übertragenen Änderungen (`wartendeAenderungen`).
+- Abwärtskompatibel.
+
 ## 0.14.0 (06.12.2026): Schutz vor Rückkopplung und klare Betriebsart
 
 Bisher in jeder App einzeln gebaut, jetzt einmal im Paket (`LokalerStand`), mit denselben Meldungen (`LokalerStandTexte`). „Gerät leeren“ und dieser Schutz nutzen dieselbe Vereinskennung (`daten/verein.json`).

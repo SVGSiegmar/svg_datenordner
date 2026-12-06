@@ -36,3 +36,4 @@ export 'src/vereinsdaten.dart';
 export 'src/gesamtsicherung.dart';
 export 'src/geraet_leeren.dart';
 export 'src/lokaler_stand.dart';
+export 'src/zwischenspeicher.dart';

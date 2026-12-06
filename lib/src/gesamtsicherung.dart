@@ -12,6 +12,7 @@ import 'schreibsperre.dart';
 import 'svgcloud.dart';
 import 'vereinskennung.dart';
 import 'zip_einfach.dart';
+import 'zwischenspeicher.dart';
 
 /// Gleiche Texte in allen vier Apps (Menüpunkt, Rückfragen, Meldungen).
 class GesamtsicherungTexte {
@@ -601,7 +602,7 @@ class Gesamtsicherung {
   })  : geraet = geraet ?? _rechnername(),
         _uhr = uhr ?? DateTime.now;
 
-  static const String bausteinVersion = '0.11.1';
+  static const String bausteinVersion = '0.15.0';
   static const String format = 'svg-gesamtsicherung';
   static const int formatVersion = 1;
 
@@ -781,10 +782,40 @@ class Gesamtsicherung {
   /// warten (SVGCloud, ab 0.11.1). Vor [bericht] aufrufen und das Ergebnis
   /// dort übergeben. Konflikte werden nicht aufgelöst, sondern gemeldet –
   /// die App klärt sie wie gewohnt („Neu laden“ / „Meine Fassung speichern“).
+  ///
+  /// Ab 0.15.0 auch für den gemeinsamen Ordner ([ordnerDaten],
+  /// [ordnerDokumente]).
   static Future<WartendeAenderungen> wartendeNachholen(
-      Iterable<CloudGemeinsameDaten> dateien) async {
+    Iterable<CloudGemeinsameDaten> dateien, {
+    Iterable<ZwischenspeicherDaten> ordnerDaten = const [],
+    Map<DateiZwischenspeicher, Datenordner> ordnerDokumente = const {},
+  }) async {
     final nachgeholt = <String>[];
     final offen = <String, String>{};
+    for (final d in ordnerDaten) {
+      if (!await d.hatAusstehendes()) continue;
+      final rel = d.daten.datei.uri.pathSegments.last;
+      final n = await d.nachholen();
+      if (n.erledigt) {
+        nachgeholt.add(rel);
+      } else {
+        offen[rel] = n.status == NachholStatus.ohneVerbindung
+            ? 'keine Verbindung zum Datenordner'
+            : n.grund;
+      }
+    }
+    for (final e in ordnerDokumente.entries) {
+      final vorher = await e.key.anzahl();
+      if (vorher == 0) continue;
+      final n = await e.key.nachholen(e.value);
+      if (n.erledigt) {
+        nachgeholt.add('$vorher Dokumente');
+      } else {
+        offen['$vorher Dokumente'] = n.status == NachholStatus.ohneVerbindung
+            ? 'keine Verbindung zum Datenordner'
+            : n.grund;
+      }
+    }
     for (final d in dateien) {
       if (!await d.hatAusstehendes()) continue;
       try {

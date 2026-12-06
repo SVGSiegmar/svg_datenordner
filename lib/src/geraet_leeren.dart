@@ -76,7 +76,13 @@ class GeraetLeerenBericht {
     required this.geschuetzt,
     required this.lokalerDatenordner,
     this.zuletztAbgeglichen,
+    this.wartendeAenderungen = 0,
   });
+
+  /// Änderungen, die ohne Verbindung entstanden sind und noch auf die
+  /// Übertragung warten – sie gingen beim Leeren verloren (stecken aber in
+  /// der Sicherung).
+  final int wartendeAenderungen;
 
   final String app;
 
@@ -108,6 +114,12 @@ class GeraetLeerenBericht {
     if (st != null && (st.verein.isNotEmpty || st.kennung.isNotEmpty)) {
       z.writeln('Der Stand dieses Geräts gehört zuletzt zu: '
           '${st.verein.isNotEmpty ? st.verein : 'Vereinskennung ${st.kennung}'}.');
+    }
+    if (wartendeAenderungen > 0) {
+      z.writeln('Achtung: $wartendeAenderungen '
+          '${wartendeAenderungen == 1 ? 'Änderung wartet' : 'Änderungen warten'} '
+          'noch auf die Übertragung in den Datenordner. Erst die Verbindung '
+          'herstellen und übertragen lassen, sonst stecken sie nur in der Sicherung.');
     }
     final lokal = lokalerDatenordner;
     if (lokal != null && lokal.isNotEmpty) {
@@ -380,6 +392,14 @@ class GeraetLeeren {
   Future<GeraetLeerenBericht> pruefen() async {
     _ordnerPruefen();
     final dateien = await _dateien();
+    var wartend = 0;
+    for (final d in dateien) {
+      final n = d.$2.split('/').last;
+      final imDateiSpeicher = d.$2.split('/').any((t) => t.startsWith('dateien_'));
+      if (n.endsWith('.ausstehend.txt') || n.endsWith('.ausstehend.json') || imDateiSpeicher) {
+        wartend++;
+      }
+    }
     var bytes = 0;
     for (final d in dateien) {
       try {
@@ -401,6 +421,7 @@ class GeraetLeeren {
     return GeraetLeerenBericht(
       app: app,
       zuletztAbgeglichen: stempel,
+      wartendeAenderungen: wartend,
       ordner: [for (final d in datenbereich) d.path],
       anzahlDateien: dateien.length,
       bytes: bytes,

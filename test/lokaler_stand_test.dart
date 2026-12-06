@@ -124,8 +124,9 @@ void main() {
       expect(t, startsWith('Nicht in den Datenordner geschrieben: Im Ordner'));
       expect(t, contains('Der Stand des Ordners wurde neu geladen.'));
       expect(t, endsWith('liegt unter /x/kopie.json.'));
-      expect(LokalerStandTexte.nurLesen(DateTime(2026, 12, 6, 9, 5)),
-          contains('Stand vom 06.12.2026, 09:05'));
+      expect(LokalerStandTexte.offline(wartend: 2, seit: DateTime(2026, 12, 6, 9, 5)),
+          contains('2 Änderungen warten auf die Übertragung (seit 06.12.2026, 09:05)'));
+      expect(LokalerStandTexte.uebertragen(1), contains('1 Änderung in den Datenordner'));
     });
   });
 
@@ -163,16 +164,16 @@ void main() {
       expect(
           await stand.arbeitsweise(gemeinsamGewaehlt: true, erreichbar: false),
           Arbeitsweise.keinStand);
-      // mit Lesekopie: nur lesen – nie lokal
+      // mit Lesekopie: weiterarbeiten (offline) – nie lokal
       await stand.lesekopieMerken('daten/kassenbuch.json', '{"a":1}',
           ort: nas, kennung: 'aaaa', pruefsumme: 'v3');
       expect(
           await stand.arbeitsweise(gemeinsamGewaehlt: true, erreichbar: false),
-          Arbeitsweise.nurLesen);
+          Arbeitsweise.offline);
       // gemeinsamer Betrieb vermerkt, aber Ordnerwahl verloren: nicht lokal
       expect(
           await stand.arbeitsweise(gemeinsamGewaehlt: false, erreichbar: false),
-          Arbeitsweise.nurLesen);
+          Arbeitsweise.offline);
 
       // Stempeln (nach Laden) behält Betriebsart und Trennung
       await stand.stempeln(ort: nas, kennung: 'aaaa');

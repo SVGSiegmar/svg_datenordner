@@ -40,16 +40,41 @@ class LokalerStandTexte {
       '${ordnerNeuGeladen ? 'Der Stand des Ordners wurde neu geladen.' : 'Bitte den Datenordner in den Einstellungen neu wählen.'}'
       '${ablage.isEmpty ? '' : ' Der bisherige Stand dieses Geräts liegt unter $ablage.'}';
 
-  /// Marke im Kopf (Speicherort), solange nur gelesen wird.
+  /// Marke im Kopf (Speicherort) ohne Verbindung (ab 0.15.0).
+  static const String markeOffline = 'Ohne Verbindung – wird später übertragen';
+
+  /// Hinweiszeile ohne Verbindung (ab 0.15.0): es wird weitergearbeitet.
+  static String offline({int wartend = 0, DateTime? seit}) =>
+      'Keine Verbindung zum Datenordner – es wird auf diesem Gerät '
+      'weitergearbeitet. '
+      '${wartend <= 0 ? '' : '$wartend ${wartend == 1 ? 'Änderung wartet' : 'Änderungen warten'} auf die Übertragung'
+          '${seit == null ? '' : ' (seit ${GesamtsicherungFormat.zeitpunkt(seit)})'}. '}'
+      'Übertragen wird automatisch, sobald die Verbindung wieder da ist.';
+
+  /// Nach der Übertragung (ab 0.15.0).
+  static String uebertragen(int anzahl) =>
+      'Verbindung wieder da – ${anzahl == 1 ? '1 Änderung' : '$anzahl Änderungen'} '
+      'in den Datenordner übertragen.';
+
+  /// Konflikt beim Übertragen (ab 0.15.0).
+  static const String konflikt =
+      'Während dieses Gerät ohne Verbindung war, hat ein anderes Gerät '
+      'gespeichert. Bitte wählen: „Neu laden“ (die Änderungen dieses Geräts '
+      'werden beiseitegelegt) oder „Meine Fassung speichern“ (die Änderungen '
+      'des anderen Geräts gehen verloren).';
+  static const String knopfNeuLaden = 'Neu laden';
+  static const String knopfMeineFassung = 'Meine Fassung speichern';
+
+  @Deprecated('Seit 0.15.0 wird ohne Verbindung weitergearbeitet: markeOffline')
   static const String markeNurLesen = 'Nur Lesen – keine Verbindung';
 
-  /// Hinweiszeile, solange nur gelesen wird.
+  @Deprecated('Seit 0.15.0 wird ohne Verbindung weitergearbeitet: offline()')
   static String nurLesen(DateTime? stand) =>
       'Keine Verbindung zum Datenordner – nur Lesen. '
       '${stand == null ? '' : 'Angezeigt wird der Stand vom ${GesamtsicherungFormat.zeitpunkt(stand)}. '}'
       'Ändern ist wieder möglich, sobald der Datenordner erreichbar ist.';
 
-  /// Meldung beim Versuch zu ändern, solange nur gelesen wird.
+  @Deprecated('Seit 0.15.0 wird ohne Verbindung weitergearbeitet')
   static const String aendernGesperrt =
       'Keine Verbindung zum Datenordner – Änderungen sind gerade nicht '
       'möglich. Bitte die Verbindung herstellen (NAS eingeschaltet? VPN '
@@ -62,8 +87,9 @@ class LokalerStandTexte {
 
   static String umgezogen(String ort) =>
       'Der bisherige Datenordner auf diesem Gerät ist jetzt getrennt und wird '
-      'nicht mehr benutzt. Die App arbeitet nur noch mit $ort; ohne '
-      'Verbindung zeigt sie den zuletzt geladenen Stand nur zum Lesen.';
+      'nicht mehr benutzt. Die App arbeitet nur noch mit $ort. Ohne '
+      'Verbindung wird mit dem zuletzt geladenen Stand weitergearbeitet; die '
+      'Änderungen werden übertragen, sobald die Verbindung wieder da ist.';
 }
 
 enum SchreibStatus {
@@ -103,8 +129,13 @@ enum Arbeitsweise {
   /// Gemeinsamer Ordner (NAS, Cloud-Ordner, SVGCloud) erreichbar.
   gemeinsam,
 
-  /// Gemeinsamer Ordner nicht erreichbar: nur lesen, zuletzt geladener Stand
-  /// ([LokalerStand.lesekopieLesen]). Nie Rückfall auf den lokalen Ordner.
+  /// Gemeinsamer Ordner nicht erreichbar (ab 0.15.0): auf dem zuletzt
+  /// geladenen Stand weiterarbeiten, Änderungen warten im Zwischenspeicher
+  /// ([ZwischenspeicherDaten], [CloudGemeinsameDaten]) und werden nach dem
+  /// Wiederverbinden übertragen. Nie Rückfall auf den lokalen Ordner.
+  offline,
+
+  @Deprecated('Seit 0.15.0: offline (wird nicht mehr geliefert)')
   nurLesen,
 
   /// Gemeinsamer Ordner nicht erreichbar und noch keine Lesekopie.
@@ -174,7 +205,7 @@ class LokalerStempel {
   }
 }
 
-/// Zuletzt geladener Stand einer Datei des gemeinsamen Ordners (nur lesen).
+/// Zuletzt geladener Stand einer Datei des gemeinsamen Ordners.
 class Lesekopie {
   Lesekopie({
     required this.text,
@@ -205,8 +236,9 @@ class Lesekopie {
 /// **Betriebsart:** Nach dem Umzug in einen gemeinsamen Ordner ruft die App
 /// [umzugAbgeschlossen] auf. Ab dann ist der frühere lokale Datenordner
 /// getrennt ([darfLokalenOrdnerBenutzen] = false), und [arbeitsweise]
-/// liefert bei Verbindungsabbruch nur noch [Arbeitsweise.nurLesen] mit der
-/// [lesekopieLesen] – nie den alten lokalen Ordner.
+/// liefert bei Verbindungsabbruch [Arbeitsweise.offline]: weiterarbeiten
+/// auf dem zuletzt geladenen Stand des gemeinsamen Ordners, Übertragung
+/// nach dem Wiederverbinden – nie den alten lokalen Ordner.
 ///
 /// Der Stempel liegt als Datei im [geraeteOrdner] (Datenbereich der App,
 /// z. B. Application Support). „Gerät leeren“ entfernt ihn mit.
@@ -466,23 +498,29 @@ class LokalerStand {
     return s.getrennterOrdner.isEmpty || s.getrennterOrdner != ortVonOrdner(pfad);
   }
 
-  /// Wie arbeitet die App jetzt? Im gemeinsamen Betrieb ohne Verbindung nur
-  /// lesen – nie Rückfall auf den lokalen Ordner.
+  /// Wie arbeitet die App jetzt? Im gemeinsamen Betrieb ohne Verbindung
+  /// [Arbeitsweise.offline] (weiterarbeiten, später übertragen) – nie
+  /// Rückfall auf den lokalen Ordner. [standVorhanden]: gibt es einen
+  /// zuletzt geladenen Stand (z. B. Zwischenspeicher der SVGCloud)? Ohne
+  /// Angabe wird im Ordner der Lesekopien nachgesehen.
   Future<Arbeitsweise> arbeitsweise({
     required bool gemeinsamGewaehlt,
     required bool erreichbar,
+    bool? standVorhanden,
   }) async {
+    Future<Arbeitsweise> ohne() async =>
+        (standVorhanden ?? await _hatLesekopie())
+            ? Arbeitsweise.offline
+            : Arbeitsweise.keinStand;
     if (!gemeinsamGewaehlt) {
       final s = await lesen();
       // Gemeinsamer Betrieb vermerkt, aber kein Ordner gewählt (z. B.
       // Einstellung verloren): nicht stillschweigend lokal weiterarbeiten.
-      if (s != null && s.betriebsart == 'gemeinsam') {
-        return await _hatLesekopie() ? Arbeitsweise.nurLesen : Arbeitsweise.keinStand;
-      }
+      if (s != null && s.betriebsart == 'gemeinsam') return ohne();
       return Arbeitsweise.lokal;
     }
     if (erreichbar) return Arbeitsweise.gemeinsam;
-    return await _hatLesekopie() ? Arbeitsweise.nurLesen : Arbeitsweise.keinStand;
+    return ohne();
   }
 
   // ------------------------------------------------------------ Lesekopie
