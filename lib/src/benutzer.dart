@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 
 import 'cloud_daten.dart';
 import 'datenordner.dart';
+import 'freischaltung.dart';
 import 'gemeinsame_daten.dart';
 import 'schreibsperre.dart';
 
@@ -703,6 +704,55 @@ class SvgBenutzerverwaltung {
       });
       throw SvgBenutzerFehler('Der Code stimmt nicht.');
     }
+    await passwortSetzen(b.id, neuesPasswort);
+  }
+
+  /// Zugang telefonisch freischalten (07.12.2026): Anfragecode für einen
+  /// aktiven Benutzer anlegen (gilt [SvgFreischaltung.gueltig]). Eine E-Mail-
+  /// Adresse ist dafür nicht nötig. Liefert den Code (normalisiert).
+  /// [schluessel] nur für Tests; sonst der Schlüssel aus dem Bau.
+  Future<String> freischaltAnfrage(String nameOderEmail, {String? schluessel}) async {
+    final k = schluessel ?? SvgFreischaltung.schluesselAusBau;
+    if (k.trim().isEmpty) throw SvgBenutzerFehler(SvgFreischaltTexte.nichtEingerichtet);
+    final b = (await lesen()).suchen(nameOderEmail);
+    if (b == null || !b.aktiv) {
+      throw SvgBenutzerFehler('Zu diesem Namen gibt es keinen aktiven Zugang.');
+    }
+    final anfrage = SvgFreischaltung.anfrageErzeugen();
+    final bis = DateTime.now().add(SvgFreischaltung.gueltig);
+    await benutzerAendern(b.id, (x) {
+      x.weitere['freischaltung'] = {'anfrage': anfrage, 'bis': bis.toIso8601String(), 'versuche': 0};
+    });
+    return anfrage;
+  }
+
+  /// Antwortcode prüfen und neues Passwort setzen. Wirft [SvgBenutzerFehler].
+  Future<void> mitFreischaltungZuruecksetzen(String nameOderEmail, String antwortcode,
+      String neuesPasswort, {String? schluessel}) async {
+    final k = schluessel ?? SvgFreischaltung.schluesselAusBau;
+    if (k.trim().isEmpty) throw SvgBenutzerFehler(SvgFreischaltTexte.nichtEingerichtet);
+    final fehler = SvgPasswort.regelnPruefen(neuesPasswort);
+    if (fehler != null) throw SvgBenutzerFehler(fehler);
+    final b = (await lesen()).suchen(nameOderEmail);
+    final f = b?.weitere['freischaltung'];
+    if (b == null || f is! Map) throw SvgBenutzerFehler('Es wurde kein Anfragecode angezeigt.');
+    final bis = DateTime.tryParse((f['bis'] ?? '').toString());
+    final versuche = (f['versuche'] as num?)?.toInt() ?? 0;
+    if (bis == null || DateTime.now().isAfter(bis)) {
+      await benutzerAendern(b.id, (x) => x.weitere.remove('freischaltung'));
+      throw SvgBenutzerFehler('Der Anfragecode ist abgelaufen. Bitte einen neuen anzeigen lassen.');
+    }
+    if (versuche >= SvgFreischaltung.versuche) {
+      throw SvgBenutzerFehler('Zu viele falsche Versuche. Bitte einen neuen Anfragecode anzeigen lassen.');
+    }
+    if (!SvgFreischaltung.pruefen(k, (f['anfrage'] ?? '').toString(), antwortcode)) {
+      await benutzerAendern(b.id, (x) {
+        final akt = x.weitere['freischaltung'];
+        if (akt is Map) x.weitere['freischaltung'] = {...akt, 'versuche': versuche + 1};
+      });
+      throw SvgBenutzerFehler('Der Antwortcode stimmt nicht.');
+    }
+    await benutzerAendern(b.id, (x) => x.weitere.remove('freischaltung'));
     await passwortSetzen(b.id, neuesPasswort);
   }
 

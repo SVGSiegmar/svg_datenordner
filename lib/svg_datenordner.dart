@@ -32,6 +32,7 @@ export 'src/svgcloud.dart';
 export 'src/svgcloud_webdav.dart';
 export 'src/cloud_daten.dart';
 export 'src/benutzer.dart';
+export 'src/freischaltung.dart';
 export 'src/vereinsdaten.dart';
 export 'src/gesamtsicherung.dart';
 export 'src/geraet_leeren.dart';
