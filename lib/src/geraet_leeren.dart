@@ -294,16 +294,25 @@ class GeraetLeeren {
     if (roh.isEmpty) return 'leerer Pfad';
     if (!d.isAbsolute) return 'kein vollständiger Pfad ($roh)';
     final n = _normal(roh);
-    final teile = n.split('/').where((t) => t.isNotEmpty).toList();
-    if (RegExp(r'^[a-z]:$').hasMatch(teile.isEmpty ? '' : teile.first)) {
-      teile.removeAt(0);
-    }
-    if (teile.length < 3) return 'zu weit oben im Dateisystem ($roh)';
-    // Ordner direkt im Benutzerordner (Dokumente, Schreibtisch, Downloads …)
-    // gehören nicht der App – unter Windows und Linux liefert
-    // getApplicationDocumentsDirectory() genau so einen Ordner.
-    if ((teile.first == 'users' || teile.first == 'home') && teile.length < 4) {
-      return 'Ordner im Benutzerordner, gehört nicht der App ($roh)';
+    // 08.12.2026: Pfad so wie angegeben und mit aufgelösten Verknüpfungen
+    // prüfen – auf dem Mac ist /home eine Verknüpfung nach
+    // /System/Volumes/Data/home, dann würde die Regel sonst nicht greifen.
+    final wieAngegeben = roh.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '').toLowerCase();
+    for (final pfad in {n, wieAngegeben}) {
+      final teile = pfad.split('/').where((t) => t.isNotEmpty).toList();
+      if (RegExp(r'^[a-z]:$').hasMatch(teile.isEmpty ? '' : teile.first)) {
+        teile.removeAt(0);
+      }
+      if (teile.length >= 3 && teile[0] == 'system' && teile[1] == 'volumes' && teile[2] == 'data') {
+        teile.removeRange(0, 3);
+      }
+      if (teile.length < 3) return 'zu weit oben im Dateisystem ($roh)';
+      // Ordner direkt im Benutzerordner (Dokumente, Schreibtisch, Downloads …)
+      // gehören nicht der App – unter Windows und Linux liefert
+      // getApplicationDocumentsDirectory() genau so einen Ordner.
+      if ((teile.first == 'users' || teile.first == 'home') && teile.length < 4) {
+        return 'Ordner im Benutzerordner, gehört nicht der App ($roh)';
+      }
     }
     for (final v in ['HOME', 'USERPROFILE']) {
       final h = Platform.environment[v];
