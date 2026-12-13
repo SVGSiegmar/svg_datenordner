@@ -36,8 +36,8 @@ class SvgCloudFehler implements Exception {
 class SvgCloudNichtGekoppelt extends SvgCloudFehler {
   SvgCloudNichtGekoppelt([String? meldung])
       : super(meldung ??
-            'Dieses Gerät ist nicht mit der SVGCloud verbunden. Bitte den '
-                'Verbindungsschlüssel des Vereins neu eingeben.',
+            'Dieses Gerät ist nicht mit der SVGCloud/WebDAV verbunden. Bitte den '
+                'Gerätezugang neu eingeben.',
             status: 401);
 }
 
@@ -53,7 +53,7 @@ class SvgCloudKeinSchreibrecht extends SvgCloudFehler {
 /// Keine Verbindung zum Server (kein Internet, Server nicht erreichbar).
 class SvgCloudOffline extends SvgCloudFehler {
   SvgCloudOffline([String? technisch])
-      : super('Keine Verbindung zur SVGCloud. Es wird mit dem zuletzt '
+      : super('Keine Verbindung zur SVGCloud/WebDAV. Es wird mit dem zuletzt '
             'geladenen Stand weitergearbeitet; gespeichert wird, sobald die '
             'Verbindung wieder da ist.${technisch == null ? '' : ' ($technisch)'}');
 }

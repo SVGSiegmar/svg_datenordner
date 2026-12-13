@@ -212,11 +212,11 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
     final name = p.split('/').last;
     final endung = name.contains('.') ? name.split('.').last.toLowerCase() : '';
     if (!SvgCloudVerbindung.erlaubteEndungen.contains(endung)) {
-      throw SvgCloudFehler('Dateien vom Typ „.$endung“ nimmt die SVGCloud nicht an ($name).');
+      throw SvgCloudFehler('Dateien vom Typ „.$endung“ nimmt die SVGCloud/WebDAV nicht an ($name).');
     }
     final grenze = SvgCloudVerbindung.hoechstGroesseFuer(p);
     if (inhalt.length > grenze) {
-      throw SvgCloudFehler('„$name“ ist größer als ${grenze ~/ (1024 * 1024)} MB und kann nicht in die SVGCloud geladen werden.');
+      throw SvgCloudFehler('„$name“ ist größer als ${grenze ~/ (1024 * 1024)} MB und kann nicht in die SVGCloud/WebDAV geladen werden.');
     }
     final teile = p.split('/');
     if (teile.length > 1) {
@@ -246,9 +246,9 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
   Future<SvgWebDavZugang> _brauche() async {
     final z = await zugang();
     if (z == null) {
-      throw SvgCloudNichtGekoppelt('Dieses Gerät ist nicht mit der SVGCloud verbunden. Bitte '
+      throw SvgCloudNichtGekoppelt('Dieses Gerät ist nicht mit der SVGCloud/WebDAV verbunden. Bitte '
           'Verbindungsadresse, Benutzername und Passwort des Gerätezugangs eingeben '
-          '(svgcloud.de › Cloud-Zugänge).');
+          '(SVGCloud: svgcloud.de › Cloud-Zugänge; eigene NAS: Konto auf der NAS).');
     }
     return z;
   }
@@ -292,7 +292,8 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
     if (a.status == 404) throw _NichtGefunden();
     if (a.status == 401 && anmeldung) {
       throw SvgCloudFehler('Benutzername oder Passwort wurden nicht angenommen. Bitte die '
-          'Angaben des Gerätezugangs prüfen (svgcloud.de › Cloud-Zugänge).', status: 401);
+          'Angaben des Gerätezugangs prüfen (SVGCloud: svgcloud.de › Cloud-Zugänge; eigene NAS: '
+          'Konto auf der NAS mit Recht für WebDAV).', status: 401);
     }
     _pruefe(a, u.path);
     return _Eintrag.umsetzen(_Eintrag.lesen(utf8.decode(a.bytes, allowMalformed: true), u), u);
@@ -301,15 +302,15 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
   void _pruefe(_Antwort a, String was) {
     if (a.status >= 200 && a.status < 300) return;
     if (a.status == 401) {
-      throw SvgCloudNichtGekoppelt('Die SVGCloud hat den Gerätezugang nicht angenommen (gesperrt '
+      throw SvgCloudNichtGekoppelt('Der WebDAV-Server hat den Gerätezugang nicht angenommen (gesperrt '
           'oder Passwort geändert). Bitte den Zugang neu eingeben.');
     }
     if (a.status == 403) throw SvgCloudKeinSchreibrecht(was, a.serverText);
     if (a.status == 413) {
-      throw SvgCloudFehler('Die Datei ist für die SVGCloud zu groß (höchstens 100 MB).', status: 413);
+      throw SvgCloudFehler('Die Datei ist für die SVGCloud/WebDAV zu groß (höchstens 100 MB).', status: 413);
     }
-    if (a.status == 507) throw SvgCloudFehler('Der Speicherplatz des Vereins in der SVGCloud ist voll.', status: 507);
-    throw SvgCloudFehler('Die SVGCloud meldet einen Fehler (${a.status}) bei „$was“.', status: a.status);
+    if (a.status == 507) throw SvgCloudFehler('Der Speicherplatz des Vereins in der SVGCloud/WebDAV ist voll.', status: 507);
+    throw SvgCloudFehler('Der WebDAV-Server meldet einen Fehler (${a.status}) bei „$was“.', status: a.status);
   }
 
   Future<_Antwort> _anfrage(
@@ -344,9 +345,9 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
     } on SocketException catch (e) {
       throw SvgCloudOffline(e.message);
     } on TimeoutException {
-      throw SvgCloudOffline('Zeitüberschreitung');
+      throw SvgCloudOffline(svgWebDavHinweisZeit);
     } on HandshakeException catch (e) {
-      throw SvgCloudOffline(e.message);
+      throw SvgCloudOffline('${e.message} – $svgWebDavHinweisZertifikat');
     } on HttpException catch (e) {
       throw SvgCloudOffline(e.message);
     } finally {
@@ -354,6 +355,16 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
     }
   }
 }
+
+/// Erklärung für eine Zeitüberschreitung (12.12.2026, Erfahrung mit der eigenen NAS).
+const String svgWebDavHinweisZeit = 'Zeitüberschreitung: Der Server antwortet nicht. Bei einer eigenen NAS '
+    'im Vereinsnetz den DNS-Rebind-Schutz der FRITZ!Box prüfen (Ausnahme für den Namen der NAS) und ob der '
+    'Name nach einer neuen IP-Adresse schon auf die richtige Adresse zeigt.';
+
+/// Erklärung für einen abgelehnten TLS-Handshake.
+const String svgWebDavHinweisZertifikat = 'Die sichere Verbindung wurde abgelehnt: Der Name in der Adresse passt nicht '
+    'zum Zertifikat des Servers, oder das Zertifikat ist abgelaufen. Bei einer eigenen NAS die Adresse genau '
+    'mit dem Namen aus dem Zertifikat eingeben (z. B. https://name.myds.me:5006/).';
 
 class _NichtGefunden implements Exception {}
 
