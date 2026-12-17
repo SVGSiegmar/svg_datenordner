@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'datenordner.dart';
+import 'ordner_liste.dart';
 
 /// Was im bisherigen Ordner liegt – für die Rückfrage vor dem Umzug.
 class UmzugBestand {
@@ -156,7 +157,7 @@ class OrdnerUmzug {
     if (!await wurzel.exists()) return const [];
     final ergebnis = <String>[];
     Future<void> gehe(Directory ordner, String relativ) async {
-      await for (final e in ordner.list(followLinks: false)) {
+      for (final e in await SvgOrdnerListe.eintraege(ordner)) {
         final name = e.path
             .replaceAll('\\', '/')
             .split('/')

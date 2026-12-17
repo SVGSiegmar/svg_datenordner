@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'cloud_daten.dart';
 import 'datenordner.dart';
 import 'gemeinsame_daten.dart';
+import 'ordner_liste.dart';
 import 'ordner_umzug.dart';
 import 'schreibsperre.dart';
 import 'svgcloud.dart';
@@ -242,7 +243,7 @@ class GeraeteAbgleich {
     final liste = <GeraeteAbgleich>[];
     if (!await wurzel.exists()) return liste;
     try {
-      await for (final e in wurzel.list(recursive: true, followLinks: false)) {
+      for (final e in await SvgOrdnerListe.eintraege(wurzel, rekursiv: true)) {
         if (e is! File || !e.path.toLowerCase().endsWith('.json')) continue;
         try {
           final g = fromJson(jsonDecode(await e.readAsString()));
@@ -668,7 +669,7 @@ class Gesamtsicherung {
     final wurzel = Directory(ordner.wurzel);
     final ergebnis = <String>[];
     Future<void> gehe(Directory d, String relativ) async {
-      await for (final e in d.list(followLinks: false)) {
+      for (final e in await SvgOrdnerListe.eintraege(d)) {
         final name = e.path
             .replaceAll('\\', '/')
             .split('/')
