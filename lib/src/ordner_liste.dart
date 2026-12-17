@@ -34,6 +34,9 @@ class SvgOrdnerListe {
   /// geändert hat (für [eintraegeSync]); die App zeichnet dann neu.
   static void Function()? geaendert;
 
+  /// Frühestens so oft wird ein Ordner für [eintraegeSync] neu über das System geholt.
+  static Duration nachladenFruehestens = const Duration(seconds: 15);
+
   /// Zuletzt über [ersatz] geholter Inhalt je Ordner (rekursiv).
   static final Map<String, SvgOrdnerInhalt> _stand = {};
   static final Map<String, DateTime> _geholt = {};
@@ -123,7 +126,13 @@ class SvgOrdnerListe {
     ];
   }
 
-  static void _merken(String pfad, SvgOrdnerInhalt inhalt) {
+  static void _merken(String pfad, SvgOrdnerInhalt roh) {
+    // 0.19.1: sortiert – iOS liefert die Reihenfolge nicht immer gleich; sonst sähe
+    // jedes Nachladen wie eine Änderung aus und die App zeichnete ständig neu.
+    final inhalt = SvgOrdnerInhalt(
+      dateien: [...roh.dateien]..sort(),
+      ordner: [...roh.ordner]..sort(),
+    );
     final p = _norm(pfad);
     final alt = _stand[p];
     _stand[p] = inhalt;
@@ -139,7 +148,7 @@ class SvgOrdnerListe {
     final e = ersatz;
     if (e == null || _laeuft.contains(pfad)) return;
     final zuletzt = _geholt[pfad];
-    if (zuletzt != null && DateTime.now().difference(zuletzt) < const Duration(seconds: 3)) return;
+    if (zuletzt != null && DateTime.now().difference(zuletzt) < nachladenFruehestens) return;
     _laeuft.add(pfad);
     final neu = !_stand.containsKey(pfad);
     unawaited(e(pfad, true).then((inhalt) {
