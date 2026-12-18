@@ -214,6 +214,23 @@ void main() {
     expect(await c.hatAusstehendes(), isFalse);
   });
 
+  test('Eigene NAS: Datenordner eine Ebene unter der Freigabe wählbar', () async {
+    final v = await angemeldet();
+    s.ordner.addAll({'Cloud 113', 'Cloud 113/113', 'Cloud 113/daten', 'Cloud 113/#recycle', 'Cloud 113/113/daten'});
+    expect((await v.ordnerListe()).map((o) => o.name), ['Cloud 113', 'Cloud 113/113']);
+    await v.ordnerWaehlen('Cloud 113/113');
+    await v.speichern('daten/verein.json', utf8.encode('{}'), erwarteteFassung: '');
+    expect(s.dateien.containsKey('Cloud 113/113/daten/verein.json'), isTrue);
+  });
+
+  test('Adresse mit nicht vorhandenem Ordner: verständliche Meldung', () async {
+    final v = SvgWebDavVerbindung(zugangSpeicher: SvgCloudTokenImSpeicher());
+    await expectLater(
+        v.anmelden(SvgWebDavZugang(
+            adresse: s.adresse.resolve('gibt-es-nicht/'), benutzer: 'club38-test', passwort: 'geheim')),
+        throwsA(isA<SvgCloudFehler>().having((e) => e.meldung, 'meldung', contains('in der Liste'))));
+  });
+
   test('Server meldet Pfade ohne /webdav-Vorsatz (wie svgcloud.de)', () async {
     s.hrefOhneVorsatz = true;
     final v = await angemeldet();

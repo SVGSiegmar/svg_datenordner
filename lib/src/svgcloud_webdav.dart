@@ -106,7 +106,21 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
     if (z.adresse.scheme != 'https' && z.adresse.host != '127.0.0.1' && z.adresse.host != 'localhost') {
       throw SvgCloudFehler('Die Verbindungsadresse muss mit https:// beginnen.');
     }
-    await _propfind(z, z.adresse, 0, anmeldung: true);
+    try {
+      await _propfind(z, z.adresse, 0, anmeldung: true);
+    } on SvgCloudFehler catch (e) {
+      // 18.12.2026: Synology antwortet auf eine Adresse mit Ordnerpfad mit 405.
+      if (e.status == 405 || e.status == 404) {
+        throw SvgCloudFehler('Unter dieser Adresse gibt es keinen Ordner (${e.status}). Bitte nur die Adresse '
+            'des Servers mit Anschluss eingeben, z. B. https://name.myds.me:5006/ – den Datenordner '
+            'wählt man danach in der Liste (auch Unterordner wie „Cloud 113/113“).', status: e.status);
+      }
+      rethrow;
+    } on _NichtGefunden {
+      throw SvgCloudFehler('Unter dieser Adresse gibt es keinen Ordner (404). Bitte nur die Adresse des '
+          'Servers mit Anschluss eingeben, z. B. https://name.myds.me:5006/ – den Datenordner wählt man '
+          'danach in der Liste.', status: 404);
+    }
     _zugang = z;
     await zugangSpeicher.speichern(jsonEncode(z.toJson()));
   }
@@ -117,15 +131,50 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
     await zugangSpeicher.loeschen();
   }
 
+  /// Ordner, die zum Inhalt eines Datenordners gehören – darin wird bei der
+  /// Auswahl nicht weiter gesucht.
+  static const inhaltsOrdner = {
+    'daten', 'dokumente', 'rechnungen', 'backups', 'locks', 'austausch', 'logos', 'begehungen',
+    'vorlagen', 'geraete', 'protokoll', 'temp', 'export', 'config', 'belege', 'belegarchiv',
+    'journal', 'journaldrucke', 'jahresabschluesse', 'steuer', 'E-Rechnungen',
+  };
+
   /// Unterordner des Vereinslaufwerks (zur Auswahl des Datenordners).
+  ///
+  /// 18.12.2026: auch eine Ebene tiefer („Cloud 113/113“). Bei der eigenen NAS
+  /// zeigt die Adresse `https://<NAS>:5006/` nur die freigegebenen Ordner; der
+  /// Datenordner liegt oft darin. Ordner, die zum Inhalt eines Datenordners
+  /// gehören (daten, dokumente …), und versteckte (`.`, `#recycle`) entfallen.
   Future<List<WebDavOrdner>> ordnerListe() async {
     final z = await _brauche();
-    final eintraege = await _propfind(z, z.adresse, 1);
-    return [
-      for (final e in eintraege)
-        if (e.ordner && e.rel(z.adresse).isNotEmpty && !e.rel(z.adresse).startsWith('.'))
-          WebDavOrdner(e.rel(z.adresse), e.geaendert)
-    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    bool zeigen(String name) =>
+        name.isNotEmpty && !name.startsWith('.') && !name.startsWith('#') && !name.startsWith('@');
+    final oben = [
+      for (final e in await _propfind(z, z.adresse, 1))
+        if (e.ordner && zeigen(e.rel(z.adresse)) && !e.rel(z.adresse).contains('/')) e
+    ];
+    final ergebnis = <WebDavOrdner>[
+      for (final e in oben) WebDavOrdner(e.rel(z.adresse), e.geaendert),
+    ];
+    final tiefer = await Future.wait(oben
+        .where((e) => !inhaltsOrdner.contains(e.rel(z.adresse)))
+        .map((e) async {
+      try {
+        return await _propfind(z, e.uri, 1);
+      } catch (_) {
+        return <_Eintrag>[]; // kein Recht oder nicht erreichbar: nur die obere Ebene zeigen
+      }
+    }));
+    for (final liste in tiefer) {
+      for (final e in liste) {
+        final rel = e.rel(z.adresse);
+        final teile = rel.split('/');
+        if (!e.ordner || teile.length != 2) continue;
+        if (!zeigen(teile.last) || inhaltsOrdner.contains(teile.last)) continue;
+        ergebnis.add(WebDavOrdner(rel, e.geaendert));
+      }
+    }
+    return ergebnis..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   }
 
   /// Legt einen Unterordner im Vereinslaufwerk an (falls nötig).
