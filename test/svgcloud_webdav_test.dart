@@ -223,6 +223,17 @@ void main() {
     expect(s.dateien.containsKey('Cloud 113/113/daten/verein.json'), isTrue);
   });
 
+  test('Anschluss am Ende oder 5001: verständliche Meldung', () async {
+    final v = SvgWebDavVerbindung(zugangSpeicher: SvgCloudTokenImSpeicher());
+    await expectLater(
+        v.anmelden(SvgWebDavZugang(
+            adresse: Uri.parse('https://name.myds.me/Cloud%20113/113:5001'), benutzer: 'a', passwort: 'b')),
+        throwsA(isA<SvgCloudFehler>().having((e) => e.meldung, 'meldung', contains('direkt hinter'))));
+    await expectLater(
+        v.anmelden(SvgWebDavZugang(adresse: Uri.parse('https://name.myds.me:5001/'), benutzer: 'a', passwort: 'b')),
+        throwsA(isA<SvgCloudFehler>().having((e) => e.meldung, 'meldung', contains('5006'))));
+  });
+
   test('Adresse mit nicht vorhandenem Ordner: verständliche Meldung', () async {
     final v = SvgWebDavVerbindung(zugangSpeicher: SvgCloudTokenImSpeicher());
     await expectLater(

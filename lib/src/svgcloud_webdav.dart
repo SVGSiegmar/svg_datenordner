@@ -106,6 +106,15 @@ class SvgWebDavVerbindung implements SvgCloudSpeicher {
     if (z.adresse.scheme != 'https' && z.adresse.host != '127.0.0.1' && z.adresse.host != 'localhost') {
       throw SvgCloudFehler('Die Verbindungsadresse muss mit https:// beginnen.');
     }
+    // 18.12.2026: häufige Verwechslungen bei der eigenen NAS gleich verständlich melden.
+    if (RegExp(r':\d+/?$').hasMatch(Uri.decodeComponent(z.adresse.path))) {
+      throw SvgCloudFehler('Der Anschluss (z. B. :5006) gehört direkt hinter den Namen der NAS, nicht ans Ende: '
+          'https://name.myds.me:5006/ – den Ordner wählt man danach in der Liste.');
+    }
+    if (z.adresse.port == 5000 || z.adresse.port == 5001) {
+      throw SvgCloudFehler('Anschluss ${z.adresse.port} ist die Bedienoberfläche der Synology, nicht WebDAV. '
+          'Für WebDAV mit HTTPS gilt 5006: https://name.myds.me:5006/');
+    }
     try {
       await _propfind(z, z.adresse, 0, anmeldung: true);
     } on SvgCloudFehler catch (e) {
